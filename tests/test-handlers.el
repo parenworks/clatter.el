@@ -308,7 +308,7 @@
               (should (equal (nth 1 args) "h"))
               (should (equal (nth 2 args) "#x"))
               (should (equal (nth 3 args)
-                             '((:type privmsg :sender "s" :text "é" :time nil)))))
+                             '((:type privmsg :sender "s" :text "é" :time nil :concat nil)))))
             (clatter-test--batch-resources-empty conn)))))))
 
 (ert-deftest clatter-test-batch-retained-message-properties-byte-boundary ()

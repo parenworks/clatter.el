@@ -336,6 +336,46 @@ reconnect. Existing buffers, message history and drafts are kept.
 | =/react emoji=       |         | React to the selected message with emoji (see below)              |
 | =/ctcp nick command= |         | Send CTCP query                                                   |
 
+*** Multi-line messages and large pastes
+
+Input containing line breaks is sent as a *single* message when the
+server supports =draft/multiline= (soju does): the lines arrive at
+other clients as one message, and incoming multi-line messages render
+as one message too. Without the capability, multi-line input falls
+back to one message per line.
+
+Blank lines and layout are preserved in a multi-line message.  Lines
+longer than the protocol limit are split into continuation fragments
+joined seamlessly on the receiving side.
+
+Pasting more than =clatter-paste-flood-threshold= lines (default 3)
+prompts before sending.  With a paste service configured you get three
+choices:
+
+#+BEGIN_EXAMPLE
+Paste 42 lines to #emacs: [p]aste-service, [s]end lines, [q]uit?
+#+END_EXAMPLE
+
+- =p= uploads the text to the paste service asynchronously and inserts
+  the returned URL into the input, ready to send (optionally with a
+  comment).
+- =s= sends the lines as normal (one multi-line message, or per-line
+  without =draft/multiline=).
+- =q= cancels, keeping the text in the input.
+
+The service contract is a single =multipart/form-data= file upload
+returning a plain-text URL - any compatible service works.
+[[https://github.com/parenworks/crafterbin][CrafterBin]] is the
+reference implementation:
+
+#+BEGIN_SRC emacs-lisp
+  (setq clatter-paste-service-url "https://crafterbin.glennstack.dev")
+#+END_SRC
+
+When the service returns an =X-Token= management header, tokens are
+saved to =clatter-paste-token-file= (~/.local/share/clatter/paste-tokens
+by default) so pastes can be deleted later through the service.
+
 *** Selecting a message for /reply and /react
 
 Both =/reply= and =/react= act on the message in the *secondary selection*, not
@@ -848,7 +888,10 @@ disables it.
 |-----------------------------------------+----------------+---------------------------------------------------------------|
 | =clatter-move-to-prompt=                | =t=            | Typing anywhere jumps to the input line first                 |
 | =clatter-flyspell-enable=               | =t=            | Flyspell in the input area                                    |
-| =clatter-paste-flood-threshold=         | =3=            | Lines before a paste-flood confirmation                       |
+| =clatter-paste-flood-threshold=         | =3=            | Lines before the paste prompt (see Multi-line messages)       |
+| =clatter-paste-service-url=             | =nil=          | Paste service for large pastes (e.g. CrafterBin)              |
+| =clatter-paste-token-file=              | =~/.local/...= | Where paste management tokens are stored                      |
+| =clatter-paste-timeout=                 | =30=           | Seconds to wait for the paste service                        |
 | =clatter-input-ring-size=               | =1024=         | Input history ring size                                       |
 | =clatter-self-echo-mode=                | ='server=      | =server= waits for echo-message; =optimistic= shows at once   |
 | =clatter-self-echo-timeout=             | =30=           | Seconds an optimistic echo waits for reconciliation           |

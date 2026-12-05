@@ -4,7 +4,7 @@
 ;; Author: Glenn Thompson <glenn@paren.works>
 ;; SPDX-License-Identifier: MIT
 ;; URL: https://github.com/parenworks/clatter.el
-;; Version: 0.8.1
+;; Version: 0.9.0
 ;; Package-Requires: ((emacs "30.1"))
 ;; Keywords: comm, irc
 
@@ -67,6 +67,7 @@
 (require 'clatter-evil)
 (require 'clatter-soju)
 (require 'clatter-stats)
+(require 'clatter-paste)
 
 ;; --- Autoload entry points ---
 

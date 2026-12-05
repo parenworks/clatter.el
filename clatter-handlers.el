@@ -444,7 +444,13 @@ unless DISCARD omits its construction."
                (cond
                 ;; Batched message
                 (batch-id
-                 (clatter--accumulate-batch conn batch-id sender-nick text server-time))
+                 (clatter--accumulate-batch conn batch-id sender-nick text server-time
+                                            nil
+                                            ;; draft/multiline-concat is a
+                                            ;; valueless tag, so test for the
+                                            ;; pair, not a value.
+                                            (assoc "draft/multiline-concat"
+                                                   parsed-tags)))
                 ;; Normal message
                 (t
                  (run-hook-with-args 'clatter-privmsg-hook
@@ -951,14 +957,16 @@ message count instead."
           (push message (plist-get batch :messages))))))))
 
 (defun clatter--accumulate-batch
-    (conn batch-id sender text server-time &optional msg-type)
+    (conn batch-id sender text server-time &optional msg-type concat)
   "Accumulate a MSG-TYPE message into active batch BATCH-ID on CONN.
 
-MSG-TYPE defaults to privmsg."
+MSG-TYPE defaults to privmsg.  CONCAT non-nil marks the message as
+continuing the previous one without a newline (draft/multiline-concat)."
   (clatter--retain-batch-message
    conn batch-id
    (list :type (or msg-type 'privmsg)
-         :sender sender :text text :time server-time)))
+         :sender sender :text text :time server-time
+         :concat concat)))
 
 (defun clatter--handle-batch (conn _tags params)
   "Handle BATCH command on CONN with PARAMS."

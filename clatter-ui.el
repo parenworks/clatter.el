@@ -1421,6 +1421,46 @@ affixed to the message."
             (clatter-ui--send-privmsg-1 conn target part msg-type buffer tags))
           parts)))
 
+(declare-function clatter-paste-offer-choice "clatter-paste" (nlines target))
+(declare-function clatter-paste-upload "clatter-paste" (text callback))
+
+(defvar clatter--multiline-batch-counter 0
+  "Monotonic counter for draft/multiline batch references we open.")
+
+(defun clatter-ui--multiline-supported-p (conn)
+  "Return non-nil when CONN negotiated the draft/multiline capability."
+  (member "draft/multiline" (clatter-connection-cap-enabled conn)))
+
+(defun clatter-ui--send-multiline (conn target text &optional buffer)
+  "Send multi-line TEXT to TARGET as a single draft/multiline batch.
+Lines longer than the protocol limit are split; continuation fragments
+carry draft/multiline-concat so receivers join them without a newline.
+Requires draft/multiline on CONN - the caller checks with
+`clatter-ui--multiline-supported-p'.  When the server echoes messages,
+rendering is left to the echoed batch; otherwise the message is
+rendered locally once."
+  (let* ((ref (format "clatter%d" (cl-incf clatter--multiline-batch-counter)))
+         (sender (clatter-connection-nick conn))
+         (echo-message-p (member "echo-message"
+                                 (clatter-connection-cap-enabled conn)))
+         (parts nil))
+    ;; Flatten: split each logical line into length-safe chunks, marking
+    ;; every chunk after the first of a line as a concat continuation.
+    (dolist (line (split-string text "\n"))
+      (let ((chunks (clatter-split-long-message target line)))
+        (dotimes (i (length chunks))
+          (push (cons (nth i chunks) (> i 0)) parts))))
+    (setq parts (nreverse parts))
+    (clatter-send conn (format "BATCH +%s draft/multiline %s" ref target))
+    (dolist (part parts)
+      (clatter-send conn
+                    (clatter-irc-privmsg target (car part)
+                                         (when (cdr part)
+                                           '(("draft/multiline-concat" . ""))))))
+    (clatter-send conn (format "BATCH -%s" ref))
+    (unless echo-message-p
+      (clatter-insert-privmsg (or buffer (current-buffer)) sender text conn))))
+
 (defun clatter-ui--reconcile-self-echo (buffer sender target text msg-type server-time)
   "Reconcile a server echo with its tentative local message in BUFFER.
 Matching includes target, sender, message type, and a FIFO pending record, so
@@ -2422,25 +2462,42 @@ If the input contains multiple lines and exceeds
       (let* ((lines (split-string input "\n"))
              (nlines (length lines))
              (flood (and clatter-paste-flood-threshold
-                         (> nlines clatter-paste-flood-threshold))))
-        (if (and flood
-                 (not (y-or-n-p
-                       (format "Paste %d lines to %s? "
-                               nlines (or clatter--target "?")))))
-            (message "[clatter] Paste cancelled")
+                         (> nlines clatter-paste-flood-threshold)))
+             (action (if flood
+                        (clatter-paste-offer-choice nlines clatter--target)
+                      'send)))
+        (cond
+         ((eq action 'cancel)
+          (message "[clatter] Paste cancelled"))
+         ((eq action 'upload)
+          ;; Keep the paste in the input until the URL comes back; a
+          ;; failed upload must not lose the text.  The callback runs
+          ;; from the curl sentinel, so capture this buffer explicitly.
+          (let ((paste-buffer (current-buffer)))
+            (clatter-paste-upload
+             input
+             (lambda (url &optional error)
+               (if url
+                   (with-current-buffer paste-buffer
+                     (clatter--clear-input)
+                     (setq buffer-undo-list nil)
+                     (clatter--set-input url)
+                     (message "[clatter] Paste uploaded; URL inserted - press RET to send"))
+                 (message "[clatter] Paste upload failed: %s" (or error "unknown error")))))))
+         (t
           (clatter--clear-input)
           (setq buffer-undo-list nil)
           (if (string-prefix-p "/" (car lines))
               (clatter--handle-command (car lines))
-            (dolist (line lines)
-              (let ((trimmed (string-trim line)))
-                (when (> (length trimmed) 0)
-                  (clatter--send-message trimmed)))))
+            ;; Multi-line input goes out as one draft/multiline message
+            ;; when the network supports it, preserving blank lines and
+            ;; layout; otherwise per-line sends (legacy behaviour).
+            (clatter--send-message-multiline input))
           ;; Typing-done is a presence signal for the open session; skip it
           ;; when nothing went out (e.g. a disconnected buffer refused the
           ;; message), or we announce activity the server never saw.
           (when (clatter--session-live-p)
-            (clatter--send-typing-done)))))))
+            (clatter--send-typing-done))))))))
 
 (defun clatter--session-live-p ()
   "Return non-nil when the current buffer's network session is usable."
@@ -2470,6 +2527,26 @@ bouncer children and multi-network setups."
       (clatter--disconnected-warn))
      (t
       (clatter-ui--send-privmsg conn target text 'privmsg (current-buffer))))))
+
+(defun clatter--send-message-multiline (text)
+  "Send multi-line TEXT as one draft/multiline message to the target.
+Falls back to per-line sends when the network lacks the capability, or
+when TEXT has no line breaks."
+  (let* ((network clatter--network)
+         (target clatter--target)
+         (conn (clatter-get-connection network)))
+    (cond
+     ((not (and conn target (not (string= target "*server*")))))
+     ((not (eq (clatter-connection-state conn) :connected))
+      (clatter--disconnected-warn))
+     ((and (clatter-ui--multiline-supported-p conn)
+           (string-search "\n" text))
+      (clatter-ui--send-multiline conn target text (current-buffer)))
+     (t
+      (dolist (line (split-string text "\n"))
+        (let ((trimmed (string-trim line)))
+          (when (> (length trimmed) 0)
+            (clatter--send-message trimmed))))))))
 
 (defun clatter--handle-command (input)
   "Parse and execute INPUT as a /command."
@@ -3359,12 +3436,45 @@ width calculations, overlays, or resize hooks."
      ;; Non-whitespace backing character survives `fill-region'.
      (propertize "-" 'face rule 'display '(space :align-to right)))))
 
-(defun clatter-ui--on-batch-complete (conn _batch-type target messages)
+(defun clatter--join-multiline-messages (messages)
+  "Join draft/multiline batch MESSAGES into a single message string.
+Messages carrying the :concat flag continue the previous line without
+a newline; every other message starts a new line."
+  (let ((text nil))
+    (dolist (msg messages)
+      (let ((msg-text (plist-get msg :text)))
+        (setq text (cond
+                    ((null text) msg-text)
+                    ((plist-get msg :concat) (concat text msg-text))
+                    (t (concat text "\n" msg-text))))))
+    text))
+
+(defun clatter-ui--render-multiline-batch (conn target messages)
+  "Render a completed draft/multiline batch as one live message.
+MESSAGES are the batch's accumulated parts for TARGET on CONN; they are
+joined per the draft/multiline-concat semantics and inserted through the
+normal privmsg path, so nick faces, highlighting and read markers apply."
+  (let* ((network (clatter-connection-network-id conn))
+         (buf (clatter-get-buffer network target)))
+    (when (and buf (buffer-live-p buf) messages)
+      (let* ((first (car messages))
+             (sender (plist-get first :sender))
+             (text (clatter--join-multiline-messages messages))
+             (time (plist-get first :time))
+             (invisible (clatter-sender-invisibility
+                         (list sender nil nil) network)))
+        (clatter-insert-privmsg buf sender text conn time invisible)))))
+
+(defun clatter-ui--on-batch-complete (conn batch-type target messages)
   "Handle completed batch: render MESSAGES for TARGET on CONN.
 Renders a visual separator before and after history playback.
 A page requested by `clatter-chathistory-more' is older than everything
 on screen, so it renders at the buffer's oldest end, in the direction
-`clatter-message-order' dictates."
+`clatter-message-order' dictates.
+A draft/multiline batch is a single live message, not history: render it
+joined, undimmed and without separators."
+  (if (string= batch-type "draft/multiline")
+      (clatter-ui--render-multiline-batch conn target messages)
   (let* ((network (clatter-connection-network-id conn))
          (buf (clatter-get-buffer network target)))
     (when (and buf (buffer-live-p buf) messages)
@@ -3432,7 +3542,7 @@ on screen, so it renders at the buffer's oldest end, in the direction
           (when (eq (plist-get msg :type) 'react)
             (run-hook-with-args
              'clatter-react-hook conn (list (plist-get msg :sender) nil nil) target
-             (plist-get msg :emoji) (plist-get msg :parent-msgid))))))))
+             (plist-get msg :emoji) (plist-get msg :parent-msgid)))))))))
 
 ;; --- CTCP replies ---
 
