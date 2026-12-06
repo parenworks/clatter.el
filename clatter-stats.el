@@ -1,5 +1,11 @@
 ;;; clatter-stats.el --- Message-count leaderboard per channel -*- lexical-binding: t; -*-
 
+;; Copyright (C) 2026 Glenn Thompson
+;; Author: Glenn Thompson <glenn@paren.works>
+;; SPDX-License-Identifier: MIT
+
+;;; Commentary:
+
 ;; Count PRIVMSG/ACTION messages per nick in the current clatter channel
 ;; buffer using the clatter-sender / clatter-msg-type text properties.
 
@@ -73,3 +79,5 @@ counted."
         (pop-to-buffer buf)))))
 
 (provide 'clatter-stats)
+
+;;; clatter-stats.el ends here
