@@ -4,3 +4,5 @@
 .cask/
 dist/
 .vorg.db
+Eask
+.eask/
