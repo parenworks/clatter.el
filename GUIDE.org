@@ -661,6 +661,19 @@ picker shows each index, readable name, hexadecimal value, and swatch. The
 buffer retains and sends the literal IRC bytes. Disabling the mode reveals
 those bytes.
 
+Control codes are displayed as boxed labeled codes so the invisible bytes can
+be identified and edited: =B= (bold), =I= (italic), =U= (underline), =S=
+(strikethrough), =M= (monospace), =R= (reverse video), =*= (reset),
+=C04,12= (color) and =#33ff66= (hex color). The label covers the control
+character and its arguments as one editable unit, and a tooltip names the
+code. The display uses the =clatter-format-control-face= face, which defaults
+to a box:
+
+#+begin_src emacs-lisp
+(custom-set-faces
+ '(clatter-format-control-face ((t :box nil :foreground "red"))))
+#+end_src
+
 ** Action menu (C-c C-a)
 
 The menu dispatches on a single key:
