@@ -86,7 +86,7 @@ Used by `clatter-chathistory-more' to page further back.")
 (defun clatter-chathistory--format-time (time)
   "Format TIME as an IRCv3 server-time string (ISO 8601).
 TIME is an Emacs time value."
-  (format-time-string "%Y-%m-%dT%H:%M:%S.000Z" time t))
+  (format-time-string "%Y-%m-%dT%H:%M:%S.%3NZ" time t))
 
 (defun clatter-chathistory-fetch-latest (conn target &optional limit)
   "Fetch the latest LIMIT messages for TARGET via CONN."
@@ -450,7 +450,8 @@ COUNT defaults to `clatter-chathistory-limit'."
         (n (or count clatter-chathistory-limit)))
     (if (and conn target)
         (if (clatter-chathistory--available-p conn)
-            (let ((earliest clatter-chathistory--earliest-timestamp))
+            (let ((earliest (or clatter--oldest-message-time
+                                clatter-chathistory--earliest-timestamp)))
               (if earliest
                   (progn
                     ;; The reply is older than everything on screen: tell the
@@ -458,7 +459,8 @@ COUNT defaults to `clatter-chathistory-limit'."
                     (setq-local clatter--backlog-page-pending t)
                     (clatter-chathistory-fetch-before conn target earliest n)
                     (message "Requested %d older messages for %s" n target))
-                (clatter-chathistory-fetch-latest conn target n)))
+                (message "No timestamped messages in %s to page back from"
+                         target)))
           (message "Server does not support chathistory"))
       (message "Not in a clatter buffer"))))
 

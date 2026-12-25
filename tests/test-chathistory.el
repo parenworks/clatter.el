@@ -218,6 +218,88 @@
       (when (buffer-live-p buf)
         (kill-buffer buf)))))
 
+(ert-deftest clatter-chathistory-more-untagged-history-fetches-nothing ()
+  "History without server-time tags must not make `more' re-fetch latest."
+  (let ((conn (clatter-test-make-connection-with-caps
+               '("server-time" "batch" "message-tags" "chathistory")
+               "testnet" "testnick"))
+        buf)
+    (unwind-protect
+        (progn
+          (puthash "CASEMAPPING" "rfc1459" (clatter-connection-isupport conn))
+          (clatter-chathistory-enable)
+          (setq buf (clatter-get-or-create-buffer "testnet" "#emacs" 'channel))
+          (with-current-buffer buf (clatter-ui-setup-buffer buf))
+          (clatter-dispatch-message
+           conn (clatter-test-parse "BATCH +h1 chathistory #emacs"))
+          (dotimes (i 3)
+            (clatter-dispatch-message
+             conn (clatter-test-parse
+                   (format "@batch=h1 :srv PRIVMSG #emacs :msg %d" i))))
+          (clatter-dispatch-message conn (clatter-test-parse "BATCH -h1"))
+          (with-current-buffer buf
+            (clatter-test-with-mock-send
+              (clatter-chathistory-more 5)
+              (should (null
+                       (cl-remove-if-not
+                        (lambda (line) (string-match-p
+                                        "^CHATHISTORY" line))
+                        clatter-test--sent-lines))))
+          ;; And no backlog page marker: nothing will be placed.
+          (with-current-buffer buf
+            (should (not clatter--backlog-page-pending)))))
+      (clatter-test-cleanup)
+      (when (buffer-live-p buf)
+        (kill-buffer buf)))))
+
+(ert-deftest clatter-chathistory-more-uses-inserted-time-milliseconds ()
+  "Rendered history seeds the oldest boundary, keeping milliseconds."
+  (let ((conn (clatter-test-make-connection-with-caps
+               '("server-time" "batch" "message-tags" "chathistory")
+               "testnet" "testnick"))
+        buf)
+    (unwind-protect
+        (progn
+          (puthash "CASEMAPPING" "rfc1459" (clatter-connection-isupport conn))
+          (clatter-chathistory-enable)
+          (setq buf (clatter-get-or-create-buffer "testnet" "#emacs" 'channel))
+          (with-current-buffer buf (clatter-ui-setup-buffer buf))
+          (clatter-dispatch-message
+           conn (clatter-test-parse "BATCH +h1 chathistory #emacs"))
+          (dotimes (i 3)
+            (clatter-dispatch-message
+             conn (clatter-test-parse
+                   (format
+                    "@time=2026-01-01T10:00:0%d.500Z;batch=h1 :srv PRIVMSG #emacs :msg %d"
+                    i i))))
+          (clatter-dispatch-message conn (clatter-test-parse "BATCH -h1"))
+          (with-current-buffer buf
+            (should (equal clatter--oldest-message-time
+                           (clatter-parse-iso8601 "2026-01-01T10:00:00.500Z")))
+            (clatter-test-with-mock-send
+              (clatter-chathistory-more 10)
+              (should (clatter-test-sent-matching
+                       "^CHATHISTORY BEFORE #emacs timestamp=2026-01-01T10:00:00.500Z 10$"))
+              (should clatter--backlog-page-pending))))
+      (clatter-test-cleanup)
+      (when (buffer-live-p buf)
+        (kill-buffer buf)))))
+
+(ert-deftest clatter-chathistory-format-time-keeps-milliseconds ()
+  "clatter-chathistory--format-time preserves sub-second precision."
+  (should (equal (clatter-chathistory--format-time
+                  (clatter-parse-iso8601 "2026-01-01T10:00:00.500Z"))
+                 "2026-01-01T10:00:00.500Z"))
+  (should (equal (clatter-chathistory--format-time
+                  (clatter-parse-iso8601 "2026-01-01T10:00:00.001Z"))
+                 "2026-01-01T10:00:00.001Z"))
+  (should (equal (clatter-chathistory--format-time
+                  (clatter-parse-iso8601 "2026-01-01T10:00:00.000Z"))
+                 "2026-01-01T10:00:00.000Z"))
+  (should (equal (clatter-chathistory--format-time
+                  (encode-time 0 0 10 1 1 2026 t))
+                 "2026-01-01T10:00:00.000Z")))
+
 (ert-deftest clatter-chathistory-batch-ignores-nil-target ()
   "A target-less batch (e.g. soju.im/bouncer-networks) is a no-op.
 It must not error on (downcase nil) and must not touch any buffer."

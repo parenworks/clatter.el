@@ -77,6 +77,9 @@ prompt.")
 (defvar-local clatter--latest-message-time nil
   "Newest server-time inserted into this buffer.")
 
+(defvar-local clatter--oldest-message-time nil
+  "Oldest server-time inserted into this buffer.")
+
 (defvar clatter-read-state--table (make-hash-table :test 'equal)
   "Hash table of persisted local read timestamps keyed by network/target.")
 
@@ -161,12 +164,15 @@ prompt.")
           (clatter-read-state--schedule-save))))))
 
 (defun clatter-note-message-time (buffer server-time)
-  "Record SERVER-TIME as the newest message time seen in BUFFER."
+  "Record SERVER-TIME in BUFFER as the newest and oldest message times seen."
   (when (and server-time (buffer-live-p buffer))
     (with-current-buffer buffer
       (when (or (null clatter--latest-message-time)
                 (time-less-p clatter--latest-message-time server-time))
-        (setq clatter--latest-message-time server-time)))))
+        (setq clatter--latest-message-time server-time))
+      (when (or (null clatter--oldest-message-time)
+                (time-less-p server-time clatter--oldest-message-time))
+        (setq clatter--oldest-message-time server-time)))))
 
 (defun clatter-read-state-message-read-p (buffer server-time)
   "Return non-nil if SERVER-TIME is already read in BUFFER."
