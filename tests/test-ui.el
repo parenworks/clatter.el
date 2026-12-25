@@ -1263,6 +1263,40 @@ Assert its real short-lived marker is disposed, including on quit/error."
                            (point-min) (point-max) 'clatter-self-echo-nonce nonce)))))
       (clatter-test-cleanup))))
 
+(ert-deftest clatter-test-optimistic-self-echo-label-matches-despite-text-change ()
+  "A server echo carrying our label reconciles even if the text changed."
+  (let ((clatter-self-echo-mode 'optimistic)
+        (clatter-timestamp-side nil))
+    (unwind-protect
+        (clatter-test-with-mock-send
+          (let* ((conn (clatter-test-make-connection-with-caps
+                        '("server-time" "message-tags" "batch"
+                           "echo-message" "labeled-response")
+                        "echo-label"))
+                 (buf (clatter-get-or-create-buffer "echo-label" "#test"))
+                 nonce)
+            (clatter-ui-setup-buffer-if-needed buf)
+            (with-current-buffer buf
+              (clatter-ui--send-privmsg conn "#test" "hello"))
+            (setq nonce (with-current-buffer buf
+                          (plist-get (car clatter--pending-self-echoes) :nonce)))
+            (should (string= (clatter-test-last-sent)
+                             "@label=clatter0 PRIVMSG #test hello"))
+            (should (equal (with-current-buffer buf
+                             (plist-get (car clatter--pending-self-echoes) :label))
+                           "clatter0"))
+            (clatter-dispatch-message
+             conn (clatter-test-parse
+                   "@label=clatter0 :testnick!u@h PRIVMSG #test :hello-edited"))
+            (with-current-buffer buf
+              (should-not clatter--pending-self-echoes)
+              (should-not (text-property-any (point-min) (point-max)
+                                             'clatter-self-echo-nonce nonce))
+              (should (string= (clatter-test--property-at-text
+                                "hello-edited" 'clatter-text)
+                               "hello-edited")))))
+      (clatter-test-cleanup))))
+
 ;; --- Playback fool visibility ---
 
 (defun clatter-test--property-at-text (text property)

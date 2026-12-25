@@ -594,7 +594,8 @@
          ":server BATCH -b"
          ":server BATCH +c h #x"
          "@batch=c :s!u@host PRIVMSG #x :pending")
-        (puthash "pending" #'ignore (clatter-connection-pending-labels conn))
+        (puthash "pending" '(:label "pending" :callback #'ignore)
+                 (clatter-connection-pending-labels conn))
         (let ((clatter-batch-complete-hook
                (list (lambda (_conn _type _target messages)
                        (push (plist-get (car messages) :text) calls)
@@ -618,12 +619,13 @@
     (let ((calls 0)
           (message (clatter-test-parse "@label=reply :server NOTICE testnick :ok")))
       (puthash "reply"
-               (lambda (received)
-                 (should (eq received message))
-                 (should-not (gethash "reply"
-                                      (clatter-connection-pending-labels conn)))
-                 (cl-incf calls)
-                 (error "Label callback failed"))
+               (list :label "reply"
+                     :callback (lambda (_conn lines)
+                                 (should (equal lines (list message)))
+                                 (should-not (gethash "reply"
+                                                      (clatter-connection-pending-labels conn)))
+                                 (cl-incf calls)
+                                 (error "Label callback failed")))
                (clatter-connection-pending-labels conn))
       (should-error (clatter-dispatch-message conn message))
       (should (zerop (hash-table-count
@@ -639,15 +641,16 @@
       (let ((old-calls 0)
             (new-calls 0)
             (message (clatter-test-parse "@label=reply :server NOTICE testnick :ok")))
-        (let ((replacement (lambda (received)
-                             (should (eq received message))
-                             (cl-incf new-calls))))
+        (let ((replacement (list :label "reply"
+                                 :callback (lambda (_conn _lines)
+                                             (cl-incf new-calls)))))
           (puthash "reply"
-                   (lambda (_received)
-                     (cl-incf old-calls)
-                     (puthash "reply" replacement
-                              (clatter-connection-pending-labels conn))
-                     (when fail-p (error "Old label callback failed")))
+                   (list :label "reply"
+                         :callback (lambda (_conn _lines)
+                                     (cl-incf old-calls)
+                                     (puthash "reply" replacement
+                                              (clatter-connection-pending-labels conn))
+                                     (when fail-p (error "Old label callback failed"))))
                    (clatter-connection-pending-labels conn))
           (if fail-p
               (should-error (clatter-dispatch-message conn message))
@@ -661,6 +664,86 @@
           (should (zerop (hash-table-count
                           (clatter-connection-pending-labels conn))))
           (should (process-live-p proc)))))))
+
+(ert-deftest clatter-test-labeled-response-batch-captures-and-completes ()
+  "A labeled BATCH header captures; its close delivers the interior lines."
+  (clatter-test--with-batch-session conn proc
+    (let (received)
+      (puthash "rlab"
+               (list :label "rlab"
+                     :callback (lambda (_conn lines) (setq received lines)))
+               (clatter-connection-pending-labels conn))
+      (clatter-test--batch-input
+       conn
+       "@label=rlab :server BATCH +b labeled-response #x"
+       "@batch=b :s!u@host PRIVMSG #x :first"
+       "@batch=b :s!u@host PRIVMSG #x :second"
+       ":server BATCH -b")
+      (should (= (length received) 2))
+      (should (equal (plist-get (nth 0 received) :text) "first"))
+      (should (equal (plist-get (nth 1 received) :text) "second"))
+      (should (zerop (hash-table-count
+                      (clatter-connection-pending-labels conn))))
+      (clatter-test--batch-resources-empty conn))))
+
+(ert-deftest clatter-test-labeled-response-single-line-completes ()
+  "A non-batch labeled line completes its pending entry immediately."
+  (clatter-test--with-batch-session conn proc
+    (let (received)
+      (puthash "ack-label"
+               (list :label "ack-label"
+                     :callback (lambda (_conn lines) (setq received lines)))
+               (clatter-connection-pending-labels conn))
+      (clatter-test--batch-input conn "@label=ack-label :server ACK")
+      (should (= (length received) 1))
+      (should (string= (clatter-message-command (car received)) "ACK"))
+      (should (zerop (hash-table-count
+                      (clatter-connection-pending-labels conn)))))))
+
+(ert-deftest clatter-test-labeled-response-unknown-label-ignored ()
+  "A labeled line without a pending entry is ignored but still dispatched."
+  (clatter-test--with-batch-session conn proc
+    (let (notices)
+      (setq notices (clatter-test-capture-hook clatter-notice-hook
+                    (clatter-test--batch-input
+                     conn "@label=ghost :server NOTICE testnick :dropped-label")))
+      (should (= (length notices) 1))
+      (should (equal (nth 3 (car notices)) "dropped-label"))
+      (should (zerop (hash-table-count
+                      (clatter-connection-pending-labels conn))))
+      (should (process-live-p proc)))))
+
+(ert-deftest clatter-test-labeled-response-batch-without-entry ()
+  "A labeled BATCH header without a pending entry accumulates normally."
+  (clatter-test--with-batch-session conn proc
+    (let (types)
+      (setq types (clatter-test-capture-hook clatter-batch-complete-hook
+                     (clatter-test--batch-input
+                      conn
+                      "@label=orphan :server BATCH +b labeled-response #x"
+                      "@batch=b :s!u@host PRIVMSG #x :line"
+                      ":server BATCH -b")))
+      (should (= (length types) 1))
+      (should (string= (nth 1 (car types)) "labeled-response"))
+      (should (zerop (hash-table-count
+                      (clatter-connection-pending-labels conn))))
+      (clatter-test--batch-resources-empty conn))))
+
+(ert-deftest clatter-test-dispatch-label-tracks-current-line ()
+  "Hooks observe the dispatching line's label in the connection."
+  (clatter-test--with-batch-session conn proc
+    (let (seen)
+      (clatter-test-capture-hook clatter-notice-hook
+        (let ((observe (lambda (_conn _sender _target _text _time)
+                         (push (clatter-connection-dispatch-label conn) seen))))
+          (add-hook 'clatter-notice-hook observe)
+          (unwind-protect
+              (clatter-test--batch-input
+               conn
+               "@label=ab12 :server NOTICE testnick :labeled"
+               ":server NOTICE testnick :plain")
+            (remove-hook 'clatter-notice-hook observe))))
+      (should (equal seen '(nil "ab12"))))))
 
 (ert-deftest clatter-test-dispatch-privmsg-dm ()
   "PRIVMSG to our nick dispatches with our nick as target."

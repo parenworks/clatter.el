@@ -44,8 +44,9 @@
   (batch-bytes 0)       ; aggregate retained batch string bytes
   (batch-message-count 0) ; aggregate active/deferred message count
   (batch-count 0)       ; active + deferred batches, including empty batches
-  pending-labels       ; hash-table: label -> callback
+  pending-labels       ; hash-table: label -> plist(:label :callback :deadline :batch-id)
   label-counter        ; integer
+  dispatch-label       ; label of the line currently being dispatched, or nil
   ;; Reconnection
   reconnect-enabled    ; t to auto-reconnect
   reconnect-attempts   ; integer
@@ -1038,23 +1039,70 @@ Called with NETWORK-ID, DELAY (seconds), and ATTEMPT (integer).")
 
 ;; --- Labeled Responses ---
 
+;; IRCv3 labeled-response: we tag an outgoing command with @label=L and the
+;; server repeats L on exactly one line of the response.  A single-line
+;; response (ACK, a lone numeric, an echo) carries the tag directly; a
+;; multi-line response is a BATCH whose header line carries the tag and whose
+;; interior lines carry @batch=<id>.  Pending entries therefore track both:
+;; :batch-id nil means we are waiting for a labeled line, non-nil means we
+;; captured the batch header and await its close.
+
+(defcustom clatter-labeled-response-timeout 30
+  "Seconds to wait for a labeled response before discarding its pending entry.
+
+0 disables the timeout.  The spec allows servers to send no response at all
+for some commands, so uncollected entries would otherwise leak.
+Only entries registered with a callback use this timeout; entries without
+callbacks are not retained."
+  :type 'number
+  :group 'clatter)
+
 (defun clatter-generate-label (conn)
   "Generate a unique label for CONN."
-  (format "clatter%d" (cl-incf (clatter-connection-label-counter conn))))
+  (let ((label (format "clatter%d" (clatter-connection-label-counter conn))))
+    (cl-incf (clatter-connection-label-counter conn))
+    label))
 
-(defun clatter-send-labeled (conn command &optional callback)
-  "Send COMMAND on CONN with a label tag for labeled-response.
-CALLBACK is called with the response message when received.
-Returns the label used, or nil if labeled-response not available."
-  (if (member "labeled-response" (clatter-connection-cap-enabled conn))
-      (let ((label (clatter-generate-label conn)))
+(defun clatter-labeled-response-supported-p (conn)
+  "Return non-nil when CONN negotiated labeled-response and its batch
+prerequisite."
+  (let ((caps (clatter-connection-cap-enabled conn)))
+    (and (member "labeled-response" caps)
+         (member "batch" caps))))
+
+(defun clatter-send-labeled (conn command &optional callback timeout)
+  "Send COMMAND on CONN tagged with a labeled-response label.
+
+When labeled-response is supported on CONN, generates a label with
+`clatter-generate-label', sends the command as @label=L COMMAND and returns
+the label.  When CALLBACK is non-nil it is registered in the connection's
+pending-labels and called with (CONN LINES) once the labeled response
+completes: LINES is a one-element list for a single-line response and the
+interior messages of the batch for a batched one.  TIMEOUT (default
+`clatter-labeled-response-timeout') bounds how long a registered entry may
+wait; 0 disables it.  When the capability is not supported, sends COMMAND
+plain and returns nil."
+  (if (clatter-labeled-response-supported-p conn)
+      (let* ((label (clatter-generate-label conn))
+             (seconds (or timeout clatter-labeled-response-timeout))
+             (deadline (when (and (numberp seconds) (> seconds 0))
+                         (+ (float-time) seconds))))
         (when callback
-          (puthash label callback (clatter-connection-pending-labels conn)))
+          (puthash label (list :label label :callback callback
+                               :deadline deadline :batch-id nil)
+                   (clatter-connection-pending-labels conn))
+          (when deadline
+            (run-at-time deadline nil #'clatter--labeled-response-timeout
+                         conn label)))
         (clatter-send conn (format "@label=%s %s" label command))
         label)
-    (progn
-      (clatter-send conn command)
-      nil)))
+    (clatter-send conn command)
+    nil))
+
+(defun clatter--labeled-response-timeout (conn label)
+  "Discard CONN's pending labeled-response entry for LABEL."
+  (when (gethash label (clatter-connection-pending-labels conn))
+    (remhash label (clatter-connection-pending-labels conn))))
 
 (provide 'clatter-connection)
 

@@ -318,7 +318,7 @@
                     (clatter-connection--whois-data conn) '(:nick "alice")
                     (clatter-connection-pending-whox conn) '("#chan")
                     (clatter-connection-last-query-buffer conn) buffer)
-              (puthash "label" (lambda (_message) buffer)
+              (puthash "label" '(:label "label" :callback #'ignore)
                        (clatter-connection-pending-labels conn))
               (clatter--handle-batch conn nil '("+done" "chathistory" "#chan"))
               (clatter--accumulate-batch conn "done" "alice" "history" nil)
@@ -365,7 +365,8 @@
                   (clatter-connection--whois-data conn) '(:nick "new")
                   (clatter-connection-pending-whox conn) '("#new")
                   (clatter-connection-cap-negotiating conn) t)
-            (puthash "new" #'ignore (clatter-connection-pending-labels conn))
+            (puthash "new" '(:label "new" :callback #'ignore)
+                     (clatter-connection-pending-labels conn))
             (clatter--handle-batch conn nil '("+new" "chathistory" "#new"))
             (clatter--accumulate-batch conn "new" "sender" "text" nil)
             (clatter--handle-batch conn nil '("-new"))
@@ -400,7 +401,8 @@
             (clatter--handle-batch conn nil '("+old" "chathistory" "#old"))
             (clatter--accumulate-batch conn "old" "sender" "text" nil)
             (clatter--handle-batch conn nil '("-old"))
-            (puthash "old" #'ignore (clatter-connection-pending-labels conn))
+            (puthash "old" '(:label "old" :callback #'ignore)
+                     (clatter-connection-pending-labels conn))
             (cl-letf (((symbol-function 'make-network-process)
                        (lambda (&rest _) replacement))
                       ((symbol-function 'run-at-time) (lambda (&rest _) nil)))
@@ -418,5 +420,81 @@
             (should-not (clatter-connection--whois-data conn))
             (should-not (clatter-connection-pending-whox conn)))
         (delete-process replacement)))))
+
+;; --- Labeled responses ---
+
+(ert-deftest clatter-test-labeled-response-capability-check ()
+  "Support requires both labeled-response and its batch prerequisite."
+  (let ((conn (clatter-test-make-connection)))
+    (unwind-protect
+        (progn
+          (should-not (clatter-labeled-response-supported-p conn))
+          (setf (clatter-connection-cap-enabled conn)
+                '("labeled-response"))
+          (should-not (clatter-labeled-response-supported-p conn))
+          (setf (clatter-connection-cap-enabled conn)
+                '("labeled-response" "batch"))
+          (should (clatter-labeled-response-supported-p conn)))
+      (clatter-test-cleanup))))
+
+(ert-deftest clatter-test-generate-label-increments ()
+  "Labels are unique per connection."
+  (let ((conn (clatter-test-make-connection)))
+    (unwind-protect
+        (progn
+          (should (string= (clatter-generate-label conn) "clatter0"))
+          (should (string= (clatter-generate-label conn) "clatter1")))
+      (clatter-test-cleanup))))
+
+(ert-deftest clatter-test-send-labeled-capable ()
+  "A capable connection tags the line, returns the label, and registers."
+  (clatter-test-with-mock-send
+    (let ((conn (clatter-test-make-connection-with-caps
+                 '("server-time" "message-tags" "batch" "labeled-response")))
+          scheduled)
+      (unwind-protect
+          (cl-letf (((symbol-function 'run-at-time)
+                     (lambda (at &rest args)
+                       (setq scheduled (list at args)))))
+            (let ((label (clatter-send-labeled conn "WHOIS alice" #'ignore)))
+              (should (string= label "clatter0"))
+              (should (string= (clatter-test-last-sent)
+                               "@label=clatter0 WHOIS alice"))
+              (let ((entry (gethash label (clatter-connection-pending-labels conn))))
+                (should (equal (plist-get entry :label) label))
+                (should (functionp (plist-get entry :callback))))
+              (should-not (plist-get (gethash label
+                                               (clatter-connection-pending-labels conn))
+                                     :batch-id))
+              (should scheduled)
+              (should (> (car scheduled) 0))))
+        (clatter-test-cleanup)))))
+
+(ert-deftest clatter-test-send-labeled-unsupported ()
+  "An incapable connection sends the command plain and returns nil."
+  (clatter-test-with-mock-send
+    (let ((conn (clatter-test-make-connection)))
+      (unwind-protect
+          (progn
+            (should-not (clatter-send-labeled conn "WHOIS alice" #'ignore))
+            (should (string= (clatter-test-last-sent) "WHOIS alice"))
+            (should (zerop (hash-table-count
+                            (clatter-connection-pending-labels conn)))))
+        (clatter-test-cleanup)))))
+
+(ert-deftest clatter-test-labeled-response-timeout-discards-entry ()
+  "The timeout removes a pending entry; repeats are no-ops."
+  (let ((conn (clatter-test-make-connection-with-caps
+               '("labeled-response" "batch"))))
+    (unwind-protect
+        (progn
+          (puthash "t1" '(:label "t1" :callback #'ignore :deadline 0)
+                   (clatter-connection-pending-labels conn))
+          (clatter--labeled-response-timeout conn "t1")
+          (should (zerop (hash-table-count
+                          (clatter-connection-pending-labels conn))))
+          (clatter--labeled-response-timeout conn "t1")
+          (clatter--labeled-response-timeout conn "never-seen"))
+      (clatter-test-cleanup))))
 
 ;;; test-connection.el ends here

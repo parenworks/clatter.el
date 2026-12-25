@@ -908,6 +908,7 @@ disables it.
 | =clatter-input-ring-size=               | =1024=         | Input history ring size                                       |
 | =clatter-self-echo-mode=                | ='server=      | =server= waits for echo-message; =optimistic= shows at once   |
 | =clatter-self-echo-timeout=             | =30=           | Seconds an optimistic echo waits for reconciliation           |
+| =clatter-labeled-response-timeout=      | =30=           | Seconds a labeled response waits before its entry is dropped  |
 | =clatter-send-typing=                   | =t=            | Send outbound typing notifications                            |
 | =clatter-typing-timeout=                | =6=            | Seconds before an incoming typing indicator expires           |
 | =clatter-typing-indicator-location=     | ='mode-line=   | =mode-line= or a fixed =input-separator= row                  |
