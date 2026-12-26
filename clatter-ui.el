@@ -1315,13 +1315,16 @@ SERVER-TIME overrides the current time for the timestamp."
   "Insert a NOTICE from SENDER with TEXT into BUFFER."
   (clatter-insert-generic 'notice buffer sender text conn server-time invisible))
 
-(defun clatter-ui--record-pending-self-echo (buffer target sender text msg-type nonce)
-  "Record tentative outgoing message metadata for later reconciliation."
+(defun clatter-ui--record-pending-self-echo (buffer target sender text msg-type nonce &optional label)
+  "Record tentative outgoing message metadata for later reconciliation.
+LABEL is the labeled-response label of the outgoing message, when one was
+sent; the server echo carries it back for exact reconciliation."
   (with-current-buffer buffer
     (when (text-property-any (point-min) (point-max)
                              'clatter-self-echo-nonce nonce)
       (push (list :nonce nonce :target target :sender sender :text text
-                  :msg-type msg-type :created-at (float-time))
+                  :msg-type msg-type :label label
+                  :created-at (float-time))
             clatter--pending-self-echoes))))
 
 (defun clatter-ui--expire-pending-self-echoes (&optional buffer)
@@ -1368,30 +1371,38 @@ non-nil, are the message tags to be affixed to the message."
          (buffer (or buffer (current-buffer)))
          (sender (clatter-connection-nick conn))
          (echo-message-p (member "echo-message" (clatter-connection-cap-enabled conn)))
+         (optimistic-p (eq clatter-self-echo-mode 'optimistic))
          (reply-to (or (cdr (assoc "+reply" tags))
                        (cdr (assoc "+draft/reply" tags))
                        (cdr (assoc "draft/reply" tags))))
-         (echo-text (copy-sequence text)))
+         (echo-text (copy-sequence text))
+         ;; Tag optimistic sends with a labeled-response label so the server
+         ;; echo can be matched exactly, even when the server alters the text.
+         (label nil))
     (when reply-to
       (put-text-property 0 (length echo-text)
                          'clatter-reply-to reply-to echo-text))
-    (clatter-send conn (clatter-irc-privmsg
-                        target
-                        (if (eq 'action msg-type)
-                            (clatter-irc-ctcp-action-format text)
-                          text)
-                        tags))
+    (setq label
+          (clatter-send-labeled
+           conn
+           (clatter-format-line
+            "PRIVMSG" target
+            (if (eq 'action msg-type)
+                (clatter-irc-ctcp-action-format text)
+              text))
+           tags))
     (cond
      ;; If the server has echo-message and clatter-self-echo-mode is
      ;; 'optimistic, we can tentatively echo the message locally in the
      ;; expectation we'll receive a server-side echo later.
-     ((and echo-message-p (eq clatter-self-echo-mode 'optimistic))
+     ((and echo-message-p optimistic-p)
       (let* ((nonce (cl-incf clatter--self-echo-nonce))
              (tentative (propertize echo-text 'clatter-self-echo-nonce nonce)))
         (pcase msg-type
           ('action (clatter-insert-action buffer sender tentative conn))
           (_ (clatter-insert-privmsg buffer sender tentative conn)))
-        (clatter-ui--record-pending-self-echo buffer target sender text msg-type nonce)))
+        (clatter-ui--record-pending-self-echo buffer target sender text msg-type
+                                              nonce label)))
      ;; If the server doesn't echo messages, we have to simulate the echo
      ;; by triggering the message hooks.
      ((not echo-message-p)
@@ -1461,20 +1472,37 @@ rendered locally once."
     (unless echo-message-p
       (clatter-insert-privmsg (or buffer (current-buffer)) sender text conn))))
 
-(defun clatter-ui--reconcile-self-echo (buffer sender target text msg-type server-time)
+(defun clatter-ui--reconcile-self-echo (buffer sender target text msg-type server-time &optional label)
   "Reconcile a server echo with its tentative local message in BUFFER.
-Matching includes target, sender, message type, and a FIFO pending record, so
-identical messages sent close together each reconcile only one local line."
+When LABEL (the echo's labeled-response label) is given, the pending record
+carrying the same label wins regardless of text differences; otherwise
+matching falls back to FIFO: target, sender, message type, and equal text,
+so identical messages sent close together each reconcile only one local line.
+Returns non-nil when the tentative line was updated in place and the caller
+should not insert the echo.  When the server altered the text, the tentative
+line is removed and nil is returned so the caller re-inserts the echo."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
       (clatter-ui--expire-pending-self-echoes)
-      (let ((pending (cl-find-if
-                      (lambda (item)
-                        (and (string-equal-ignore-case sender (plist-get item :sender))
-                             (string-equal-ignore-case target (plist-get item :target))
-                             (eq msg-type (plist-get item :msg-type))
-                             (string= text (plist-get item :text))))
-                      (reverse clatter--pending-self-echoes))))
+      (let ((pending (or (when label
+                           (cl-find-if
+                            (lambda (item)
+                              (and (string= label (plist-get item :label))
+                                   (string-equal-ignore-case
+                                    sender (plist-get item :sender))
+                                   (string-equal-ignore-case
+                                    target (plist-get item :target))
+                                   (eq msg-type (plist-get item :msg-type))))
+                            (reverse clatter--pending-self-echoes)))
+                          (cl-find-if
+                           (lambda (item)
+                             (and (string-equal-ignore-case
+                                   sender (plist-get item :sender))
+                                  (string-equal-ignore-case
+                                   target (plist-get item :target))
+                                  (eq msg-type (plist-get item :msg-type))
+                                  (string= text (plist-get item :text))))
+                           (reverse clatter--pending-self-echoes)))))
         (when pending
           (let ((start (text-property-any (point-min) (point-max)
                                           'clatter-self-echo-nonce
@@ -1483,31 +1511,46 @@ identical messages sent close together each reconcile only one local line."
               (let* ((inhibit-read-only t)
                      (end (next-single-property-change
                            start 'clatter-self-echo-nonce nil (point-max)))
-                     (msgid (get-text-property 0 'clatter-msgid text)))
-                (remove-text-properties start end '(clatter-self-echo-nonce nil))
-                (add-text-properties start end
-                                     (list 'clatter-server-time server-time
-                                           ;; `clatter-text' is consumed by replies and
-                                           ;; message lookup, so update the stored text as
-                                           ;; well as the visible tentative line.
-                                           'clatter-text text))
-                (when msgid
-                  (put-text-property start end 'clatter-msgid msgid))
-                (when (and server-time (clatter--timestamp-overlay-p))
-                  (dolist (overlay (overlays-in start end))
-                    (when (overlay-get overlay 'clatter-timestamp)
-                      (clatter--timestamp-overlay-apply
-                       overlay
-                       (format-time-string clatter-timestamp-format server-time)
-                       (and clatter-timestamp-tooltip-format
-                            (format-time-string
-                             clatter-timestamp-tooltip-format server-time))))))
-                ;; Do not consume a pending record unless its tentative line
-                ;; still exists.  Buffer truncation may have removed it, in
-                ;; which case the caller must insert the server echo normally.
-                (setq clatter--pending-self-echoes
-                      (delq pending clatter--pending-self-echoes))
-                t))))))))
+                     (msgid (get-text-property 0 'clatter-msgid text))
+                     (text-changed-p
+                      (not (string= text (plist-get pending :text)))))
+                (if text-changed-p
+                    ;; The server altered the text (a label-matched echo).
+                    ;; Drop the whole tentative line and let the caller
+                    ;; re-insert the authoritative echo, which re-renders it
+                    ;; with correct highlighting, wrapping, and server-time.
+                    (let ((line-start
+                           (save-excursion (goto-char start)
+                                            (line-beginning-position))))
+                      (delete-region line-start end)
+                      (setq clatter--pending-self-echoes
+                            (delq pending clatter--pending-self-echoes))
+                      nil)
+                  (remove-text-properties start end '(clatter-self-echo-nonce nil))
+                  (add-text-properties start end
+                                       (list 'clatter-server-time server-time
+                                             ;; `clatter-text' is consumed by replies and
+                                             ;; message lookup, so update it to the
+                                             ;; authoritative server text; the visible
+                                             ;; line already shows this same text.
+                                             'clatter-text text))
+                  (when msgid
+                    (put-text-property start end 'clatter-msgid msgid))
+                  (when (and server-time (clatter--timestamp-overlay-p))
+                    (dolist (overlay (overlays-in start end))
+                      (when (overlay-get overlay 'clatter-timestamp)
+                        (clatter--timestamp-overlay-apply
+                         overlay
+                         (format-time-string clatter-timestamp-format server-time)
+                         (and clatter-timestamp-tooltip-format
+                              (format-time-string
+                               clatter-timestamp-tooltip-format server-time))))))
+                  ;; Do not consume a pending record unless its tentative line
+                  ;; still exists.  Buffer truncation may have removed it, in
+                  ;; which case the caller must insert the server echo normally.
+                  (setq clatter--pending-self-echoes
+                        (delq pending clatter--pending-self-echoes))
+                  t)))))))))
 
 (defun clatter-insert-system (buffer text &optional invisible)
   "Insert a system message TEXT into BUFFER."
@@ -2842,7 +2885,9 @@ the buffer margin-width variables."
     (clatter-ui-setup-buffer-if-needed buf)
     (unless (and (member "echo-message" (clatter-connection-cap-enabled conn))
                  (clatter-nick-equal-p sender-nick my-nick case-mapping)
-                 (clatter-ui--reconcile-self-echo buf sender-nick buf-target text 'privmsg server-time))
+                 (clatter-ui--reconcile-self-echo buf sender-nick buf-target text 'privmsg
+                                                  server-time
+                                                  (clatter-connection-dispatch-label conn)))
       (clatter-insert-privmsg buf sender-nick text conn server-time invisible))
     (when (and (not (clatter-channel-name-p target))
                (clatter-nick-equal-p target my-nick case-mapping)
@@ -2872,7 +2917,9 @@ the buffer margin-width variables."
     (clatter-ui-setup-buffer-if-needed buf)
     (unless (and (member "echo-message" (clatter-connection-cap-enabled conn))
                  (clatter-nick-equal-p sender-nick my-nick case-mapping)
-                 (clatter-ui--reconcile-self-echo buf sender-nick buf-target text 'action server-time))
+                 (clatter-ui--reconcile-self-echo buf sender-nick buf-target text 'action
+                                                  server-time
+                                                  (clatter-connection-dispatch-label conn)))
       (clatter-insert-action buf sender-nick text conn server-time invisible))
     (when (and (not (clatter-channel-name-p target))
                (clatter-nick-equal-p target my-nick case-mapping)
@@ -3472,11 +3519,17 @@ A page requested by `clatter-chathistory-more' is older than everything
 on screen, so it renders at the buffer's oldest end, in the direction
 `clatter-message-order' dictates.
 A draft/multiline batch is a single live message, not history: render it
-joined, undimmed and without separators."
-  (if (string= batch-type "draft/multiline")
-      (clatter-ui--render-multiline-batch conn target messages)
-  (let* ((network (clatter-connection-network-id conn))
-         (buf (clatter-get-buffer network target)))
+joined, undimmed and without separators.  A labeled-response batch is the
+response to our own labeled command, consumed by its callback, so it is
+never rendered."
+  (cond
+   ((string= batch-type "draft/multiline")
+    (clatter-ui--render-multiline-batch conn target messages))
+   ((string= batch-type "labeled-response")
+    nil) ;; consumed by the labeled-response callback, not history
+   (t
+    (let* ((network (clatter-connection-network-id conn))
+           (buf (clatter-get-buffer network target)))
     (when (and buf (buffer-live-p buf) messages)
       ;; Keep the caller context: unread conversation history still counts.
       (let* ((backlog (with-current-buffer buf
@@ -3542,7 +3595,7 @@ joined, undimmed and without separators."
           (when (eq (plist-get msg :type) 'react)
             (run-hook-with-args
              'clatter-react-hook conn (list (plist-get msg :sender) nil nil) target
-             (plist-get msg :emoji) (plist-get msg :parent-msgid)))))))))
+             (plist-get msg :emoji) (plist-get msg :parent-msgid))))))))))
 
 ;; --- CTCP replies ---
 

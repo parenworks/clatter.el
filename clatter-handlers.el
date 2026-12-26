@@ -201,11 +201,20 @@ unless DISCARD omits its construction."
         (params (clatter-message-params msg))
         (prefix (clatter-message-prefix msg))
         (tags (clatter-message-tags msg)))
-    ;; Check for labeled-response
-    (let* ((parsed-tags (clatter-parse-tags tags))
-           (label (cdr (assoc "label" parsed-tags))))
+    ;; Labeled-response bookkeeping runs before dispatch and never blocks
+    ;; it: the message still falls through to its normal pcase branch.  A
+    ;; batch header line carries the label (and starts the response batch);
+    ;; any other labeled line is a complete single-line response.
+    (let ((label (clatter-get-parsed-tag (clatter-parse-tags tags) "label")))
       (when label
-        (clatter--handle-labeled-response conn label msg)))
+        (if (and (string= command "BATCH")
+                 (nth 0 params)
+                 (string-prefix-p "+" (nth 0 params))
+                 (> (length (nth 0 params)) 1))
+            (clatter--labeled-capture-batch conn label
+                                            (substring (nth 0 params) 1))
+          (clatter--labeled-on-labeled-line conn label msg)))
+      (setf (clatter-connection-dispatch-label conn) label))
     (pcase command
       ;; --- Core protocol ---
       ("PING"
@@ -215,6 +224,10 @@ unless DISCARD omits its construction."
       ("PONG"
        (setf (clatter-connection-last-activity conn) (float-time))
        (setf (clatter-connection-ping-sent-time conn) nil))
+
+      ("ACK"
+       ;; Labeled-response acknowledgment; correlation is handled above.
+       nil)
 
       ;; --- CAP / SASL ---
       ("CAP"
@@ -1003,6 +1016,8 @@ continuing the previous one without a newline (draft/multiline-concat)."
         (remhash batch-id active)
         (setf (plist-get batch :messages)
               (nreverse (plist-get batch :messages)))
+        (clatter--labeled-complete-batch conn batch-id
+                                         (plist-get batch :messages))
         (if (clatter-connection-cap-negotiating conn)
             (push batch (clatter-connection-deferred-batches conn))
           (clatter--release-batch conn batch)
@@ -1015,12 +1030,38 @@ continuing the previous one without a newline (draft/multiline-concat)."
 
 ;; --- Labeled Response ---
 
-(defun clatter--handle-labeled-response (conn label msg)
-  "Handle labeled response MSG on CONN for LABEL."
-  (let ((callback (gethash label (clatter-connection-pending-labels conn))))
-    (when callback
-      (remhash label (clatter-connection-pending-labels conn))
-      (funcall callback msg))))
+(defun clatter--labeled-on-labeled-line (conn label msg)
+  "Complete CONN's pending entry for LABEL with the single-line response MSG.
+An entry that already captured a batch header instead awaits that batch's
+close (see `clatter--labeled-complete-batch').  Unknown labels are ignored:
+bouncers may drop or rewrite labels."
+  (let ((entry (gethash label (clatter-connection-pending-labels conn))))
+    (when (and entry (not (plist-get entry :batch-id)))
+      (clatter--labeled-complete conn label entry (list msg)))))
+
+(defun clatter--labeled-capture-batch (conn label batch-id)
+  "Record BATCH-ID on CONN's pending entry for LABEL, if one is waiting.
+Called when a batch header line carries the response label."
+  (let ((entry (gethash label (clatter-connection-pending-labels conn))))
+    (when (and entry (not (plist-get entry :batch-id)))
+      (plist-put entry :batch-id batch-id))))
+
+(defun clatter--labeled-complete-batch (conn batch-id messages)
+  "Complete the pending entry whose captured batch header carries BATCH-ID
+with the batch's interior MESSAGES."
+  (let ((entry (cl-find-if
+                (lambda (e) (string= batch-id (plist-get e :batch-id)))
+                (hash-table-values (clatter-connection-pending-labels conn)))))
+    (when entry
+      (clatter--labeled-complete conn (plist-get entry :label) entry messages))))
+
+(defun clatter--labeled-complete (conn label entry lines)
+  "Remove LABEL's entry and run its callback with LINES.
+The entry is removed before the callback so a callback error or
+re-registration of the same label cannot fire it twice."
+  (remhash label (clatter-connection-pending-labels conn))
+  (when-let* ((callback (plist-get entry :callback)))
+    (funcall callback conn lines)))
 
 ;; --- Nick Reclaim ---
 
