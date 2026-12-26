@@ -213,10 +213,42 @@
               (should (clatter-test-sent-matching
                        "^CHATHISTORY BEFORE #emacs timestamp=2026-01-01T10:00:00.000Z 10$"))
               ;; The reply must render at the buffer's oldest end.
-              (should clatter--backlog-page-pending))))
+              (should clatter--backlog-page-pending)
+              ;; A message inserted before the tracker was enabled wins too.
+              (clatter-note-message-time
+               buf (clatter-parse-iso8601 "2026-01-01T09:59:59.999Z"))
+              (clatter-chathistory-more 10)
+              (should (equal (clatter-test-last-sent)
+                             "CHATHISTORY BEFORE #emacs timestamp=2026-01-01T09:59:59.999Z 10")))))
       (clatter-test-cleanup)
       (when (buffer-live-p buf)
         (kill-buffer buf)))))
+
+(ert-deftest clatter-chathistory-more-before-optimistic-echo ()
+  "An in-place self echo must not be fetched again after a later insert."
+  (let* ((conn (clatter-test-make-connection-with-caps
+                '("server-time" "batch" "message-tags" "echo-message"
+                  "labeled-response" "chathistory")))
+         (buf (clatter-get-or-create-buffer "testnet" "#test" 'channel))
+         (clatter-self-echo-mode 'optimistic)
+         (clatter-privmsg-hook '(clatter-ui--on-privmsg
+                                 clatter-chathistory--track-timestamp)))
+    (unwind-protect
+        (clatter-test-with-mock-send
+          (clatter-ui-setup-buffer-if-needed buf)
+          (with-current-buffer buf
+            (clatter-ui--send-privmsg conn "#test" "first")
+            (clatter-dispatch-message
+             conn (clatter-test-parse
+                   "@time=2026-01-01T10:00:01.001Z;label=clatter0 :testnick!u@h PRIVMSG #test :first"))
+            (should-not clatter--pending-self-echoes)
+            (clatter-dispatch-message
+             conn (clatter-test-parse
+                   "@time=2026-01-01T10:00:02.000Z :alice!u@h PRIVMSG #test :second"))
+            (clatter-chathistory-more 10)
+            (should (equal (clatter-test-last-sent)
+                           "CHATHISTORY BEFORE #test timestamp=2026-01-01T10:00:01.001Z 10"))))
+      (clatter-test-cleanup))))
 
 (ert-deftest clatter-chathistory-more-untagged-history-fetches-nothing ()
   "History without server-time tags must not make `more' re-fetch latest."

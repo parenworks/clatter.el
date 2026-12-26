@@ -442,6 +442,15 @@ COUNT defaults to `clatter-chathistory-limit'."
           (message "Server does not support chathistory"))
       (message "Not in a clatter buffer"))))
 
+(defun clatter-chathistory--paging-boundary ()
+  "Return the earlier of the inserted and tracked message times.
+An optimistic echo can acquire server time without a new insertion."
+  (let ((inserted clatter--oldest-message-time)
+        (tracked clatter-chathistory--earliest-timestamp))
+    (cond ((null inserted) tracked)
+          ((or (null tracked) (time-less-p inserted tracked)) inserted)
+          (t tracked))))
+
 (defun clatter-chathistory-more (&optional count)
   "Fetch COUNT older messages (before the earliest in this buffer)."
   (interactive "P")
@@ -450,8 +459,7 @@ COUNT defaults to `clatter-chathistory-limit'."
         (n (or count clatter-chathistory-limit)))
     (if (and conn target)
         (if (clatter-chathistory--available-p conn)
-            (let ((earliest (or clatter--oldest-message-time
-                                clatter-chathistory--earliest-timestamp)))
+            (let ((earliest (clatter-chathistory--paging-boundary)))
               (if earliest
                   (progn
                     ;; The reply is older than everything on screen: tell the
