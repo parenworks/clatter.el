@@ -12,15 +12,16 @@
 
 (defparameter *page*
   (fx:render-page
-   :title "Clatter | IRC for Emacs"
+   :title "Clatter | IRC in Common Lisp and Emacs Lisp"
    :head-html "<link rel='icon' href='/mark.svg'><link rel='stylesheet' href='/site.css'>
 <meta name='theme-color' content='#0a1110'>
-<meta name='description' content='An IRCv3 client written in Emacs Lisp. Try channel buffers, private messages and bouncer playback in a simulated session.'>"
+<meta name='description' content='Meet the CLatter terminal client, clatter-irc library, clatter.el for Emacs and the clatter-clim prototype. Try an offline IRC session.'>"
    :body-html (uiop:read-file-string "index.html") :script-path "/demo.js"))
 
 (defparameter *assets*
   '(("/mark.svg" "image/svg+xml" "mark.svg")
     ("/signals.svg" "image/svg+xml" "signals.svg")
+    ("/terminal.webp" "image/webp" "terminal.webp")
     ("/emacs.png" "image/png" "../images/screenshot.png")
     ("/site.css" "text/css" "site.css")
     ("/demo.js" "application/javascript" "demo.js")

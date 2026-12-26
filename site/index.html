@@ -1,21 +1,149 @@
 <header class="wrap">
   <a class="brand" href="/"><img width="37" height="34" src="/mark.svg" alt="">Clatter</a>
-  <nav><a href="#demo">Try it</a><a href="#playback">Playback</a><a href="#install">Install</a></nav>
-  <a class="source" href="https://github.com/parenworks/clatter.el">GitHub &#8599;</a>
+  <nav aria-label="Main"><a href="#family">The family</a><a href="#demo">Try it</a><a href="#playback">Playback</a><a href="#community">Community</a></nav>
+  <a class="source" href="https://paren.works/projects/clatter">Paren.Works &#8599;</a>
 </header>
 <main>
   <section class="wrap hero">
     <div>
-      <div class="tag">IRCv3 / Emacs Lisp / <a href="https://github.com/parenworks/clatter.el/releases/tag/v0.10.0">0.10.0</a></div>
-      <h1>The<br>conversation<br><em>continues.</em><i></i></h1>
-      <p>Bring IRC into Emacs. Keep a buffer for each channel and private conversation, right beside the code you&rsquo;re working on.</p>
-      <div class="actions"><a class="cta" href="#demo">Try a session &#8595;</a><a href="#install">Install from MELPA</a></div>
+      <div class="tag">The Clatter family / IRC in Lisp</div>
+      <h1>Three clients.<br><em>One library.</em><i></i></h1>
+      <p>Clatter began as a Common Lisp IRC client for the terminal. It grew into a family of projects for Lisp programmers and Emacs users.</p>
+      <div class="actions"><a class="cta" href="#family">Meet the family &#8595;</a><a href="#demo">Try a session</a></div>
     </div>
     <img src="/signals.svg" width="640" height="500" alt="A channel and a private message in glowing green and amber pixels">
   </section>
-  <section class="band" id="demo">
+  <nav class="wrap family" id="family" aria-label="Clatter projects">
+    <a href="#terminal">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 5h28v22H2zM7 11l5 5-5 5m9 0h8"/></svg>
+      <span>CLatter<small>Terminal client</small></span>
+    </a>
+    <a href="#library">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 5H6v4H4v14h2v4h3m14-22h3v4h2v14h-2v4h-3M13 13h6v6h-6z"/></svg>
+      <span>clatter-irc<small>IRC library</small></span>
+    </a>
+    <a href="#emacs">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 8h26M3 16h17M3 24h8m5-3h3v6h-3zM24 13h3v6h-3z"/></svg>
+      <span>clatter.el<small>Emacs client</small></span>
+    </a>
+    <a href="#clim">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 5h28v22H2zM2 11h28M10 11v16m0-6h20"/></svg>
+      <span>clatter-clim<small>McCLIM client</small></span>
+    </a>
+  </nav>
+  <section class="wrap block project" id="terminal">
+    <div>
+      <div class="tag">01 / January 2026 / Common Lisp</div>
+      <h2>CLatter</h2>
+      <p>Glenn Thompson wrote CLatter to follow several networks in one terminal. Switch channels with <kbd>Ctrl-P</kbd> and <kbd>Ctrl-N</kbd>, or press <kbd>Ctrl-W</kbd> to follow two conversations side by side.</p>
+      <p>The original client draws its panes with Croatoan, a Common Lisp interface to ncurses. New messages appear at the top, just below the prompt.</p>
+      <div class="resources">
+        <a href="https://github.com/parenworks/CLatter">Source &#8599;</a>
+        <a href="https://github.com/parenworks/CLatter/blob/main/README.org">Commands &amp; setup &#8599;</a>
+      </div>
+      <details>
+        <summary>Build the terminal client</summary>
+        <p>With SBCL, Quicklisp, Make and the ncurses development libraries installed:</p>
+        <pre><code>git clone https://github.com/parenworks/CLatter.git
+cd CLatter
+make
+./clatter</code></pre>
+        <p>On first launch, choose a nickname to connect to Libera.Chat.</p>
+      </details>
+    </div>
+    <figure>
+      <a class="capture" href="/terminal.webp"><img src="/terminal.webp" width="1800" height="1004" alt="CLatter in a terminal, with a network and buffer list beside the conversation in #clatter"></a>
+      <figcaption>tink and Marvin2, replayed offline in CLatter. <a class="compare" href="/emacs.png">Compare with Emacs &#8599;</a></figcaption>
+    </figure>
+  </section>
+  <section class="band" id="library">
+    <div class="wrap block project">
+      <div>
+        <div class="tag">02 / January 2026 / Common Lisp</div>
+        <h2>clatter-irc</h2>
+        <p>Nine days after the first CLatter commit, Glenn extracted the IRC code into a library. A bot, a notification service or a new client can use it without loading the terminal interface.</p>
+        <p>Start with a single line at the REPL. The parser separates the sender, command and parameters without opening a socket.</p>
+        <div class="resources">
+          <a href="https://github.com/parenworks/clatter-irc">Source &#8599;</a>
+          <a href="https://github.com/parenworks/clatter-irc/blob/main/README.md#api-overview">API reference &#8599;</a>
+        </div>
+        <details>
+          <summary>Load the library</summary>
+          <p>Clone <a href="https://github.com/parenworks/clatter-irc">clatter-irc</a> into a directory in your ASDF source registry. In a Lisp with Quicklisp loaded, evaluate:</p>
+          <pre><code>(ql:quickload "clatter-irc")</code></pre>
+        </details>
+      </div>
+      <figure>
+        <div class="repl">
+          <div class="bar"><span>CL-USER</span><span>SBCL / REPL</span></div>
+          <pre><code>(let ((msg (clatter-irc:parse-message
+            <span>":tink!t@example.org PRIVMSG #clatter :Macros are functions that got too tall."</span>)))
+  (values (clatter-irc:message-prefix msg)
+          (clatter-irc:message-command msg)
+          (clatter-irc:message-params msg)))</code></pre>
+          <pre><samp>"tink!t@example.org"
+"PRIVMSG"
+("#clatter" "Macros are functions that got too tall.")</samp></pre>
+        </div>
+        <figcaption>One IRC message, three Lisp values.</figcaption>
+      </figure>
+    </div>
+  </section>
+  <section class="wrap block project" id="emacs">
+    <div id="install">
+      <div class="tag">03 / April 2026 / Emacs Lisp</div>
+      <h2>clatter.el</h2>
+      <p>A fresh start inside Emacs. This client is written entirely in Emacs Lisp, with its own IRCv3 implementation. It runs without Common Lisp or clatter-irc.</p>
+      <p>Each channel and private conversation gets an Emacs buffer. Search the scrollback, switch to a file and come back to the draft you left at the prompt.</p>
+      <div class="resources">
+        <a href="https://github.com/parenworks/clatter.el">Source &#8599;</a>
+        <a href="https://github.com/parenworks/clatter.el/blob/main/GUIDE.org">User guide &#8599;</a>
+        <a href="https://github.com/parenworks/clatter.el/releases/tag/v0.10.0">v0.10.0 &#8599;</a>
+      </div>
+      <details open>
+        <summary>Install from MELPA</summary>
+        <p>Use Emacs 30.1 or later with <a href="https://melpa.org/#/clatter">MELPA</a> configured and GnuTLS for TLS connections. The package name is <code>clatter</code>.</p>
+        <pre><code>M-x package-install RET clatter RET
+M-x clatter-quick-connect RET</code></pre>
+      </details>
+    </div>
+    <figure>
+      <a class="capture" href="/emacs.png"><img loading="lazy" src="/emacs.png" width="1857" height="1280" alt="The original clatter.el screenshot showing tink and Marvin2 trading Lisp jokes across light and dark Emacs themes"></a>
+      <figcaption>The original exchange in clatter.el, light and dark. <a class="compare" href="/terminal.webp">Compare with CLatter &#8599;</a></figcaption>
+    </figure>
+  </section>
+  <section class="band" id="clim">
+    <div class="wrap block project">
+      <div>
+        <div class="tag">04 / June 2026 / Common Lisp</div>
+        <h2>clatter-clim</h2>
+        <p>What if a nickname in a message were something you could act on? This experimental client uses McCLIM presentations to associate a nick with commands such as WHOIS.</p>
+        <p>It builds on clatter-irc. The first milestone is a working native client. Running the same interface in a terminal and a browser is on the roadmap.</p>
+        <div class="resources">
+          <a href="https://github.com/parenworks/clatter-clim">Source &#8599;</a>
+          <a href="https://github.com/parenworks/clatter-clim/blob/main/README.org">Architecture &#8599;</a>
+          <a href="https://github.com/parenworks/clatter-clim/blob/main/ROADMAP.org">Roadmap &#8599;</a>
+        </div>
+        <details>
+          <summary>Explore the prototype</summary>
+          <p>Development entry point, not a packaged release. Make McCLIM, clatter-irc and clatter-clim available to ASDF first.</p>
+          <pre><code>(asdf:load-system :clatter-clim)
+(clatter-clim:run)</code></pre>
+        </details>
+      </div>
+      <figure>
+        <div class="flow">
+          <div><b>clatter-irc</b><small>Reader thread</small></div>
+          <div><b>Mailbox</b><small>Queued messages</small></div>
+          <div><b>McCLIM</b><small>Frame thread</small></div>
+        </div>
+        <figcaption>Inside the prototype: the IRC reader queues updates. Only the frame thread redraws the panes.</figcaption>
+      </figure>
+    </div>
+  </section>
+  <section id="demo">
     <div class="wrap block">
-      <div class="tag">01 / Interactive session</div>
+      <div class="tag">clatter.el / Interactive session</div>
       <h2>Step away. <em>Catch up.</em></h2>
       <p>Switch buffers or send a line. Disconnect the simulated client, let a few messages arrive, then reconnect to read what you missed.</p>
       <div class="console">
@@ -32,7 +160,7 @@
             <form><label for="message">guest&gt;</label><input id="message" autocomplete="off" placeholder="Write a message" aria-label="Message" maxlength="240" required><button>Send</button></form>
           </div>
         </div>
-        <div class="mode"><span id="buffer"></span><span>Clatter &nbsp; (IRC)</span></div>
+        <div class="mode"><span id="buffer"></span><span>clatter.el &nbsp; (IRC)</span></div>
       </div>
       <div class="controls"><button id="toggle">Disconnect</button><button id="queue" disabled>Queue a message</button><span id="notice" role="status">Try /query ada or /join #lisp</span></div>
       <p class="note">Browser simulation only. Nothing is sent to IRC or stored on the server. Refresh to clear the session.</p>
@@ -40,35 +168,30 @@
     </div>
   </section>
   <section class="wrap block" id="playback">
-    <div class="tag">02 / Connections</div>
+    <div class="tag">clatter.el / Connections</div>
     <h2>Direct by default.</h2>
     <div class="routes">
-      <div><h3>Clatter <span>&#8594;</span> IRC</h3><p>Connect straight to a network. When the server supports IRCv3 chat history, Clatter can request recent messages on reconnect.</p></div>
-      <div><h3>Clatter <span>&#8594;</span> <a href="https://bouncer.paren.works/">CLoak</a> <span>&#8594;</span> IRC</h3><p>With a bouncer, you can close Emacs while CLoak stays connected. It buffers messages for playback and can use <a href="https://kairos.paren.works/">Kairos</a> for persistence. Clatter needs neither to run.</p></div>
-    </div>
-  </section>
-  <section class="band" id="install">
-    <div class="wrap block install">
-      <div>
-        <div class="tag">03 / Quick start</div>
-        <h2>Back in Emacs.</h2>
-        <p>Use Emacs 30.1 or newer with GnuTLS for TLS connections. With <a href="https://melpa.org/#/clatter">MELPA</a> configured, install the package and try a network.</p>
-        <ol>
-          <li><code>M-x package-install RET clatter RET</code></li>
-          <li><code>M-x clatter-quick-connect RET</code></li>
-        </ol>
-        <p>Choose a server and nickname. For regular use, configure your networks and call <code>(clatter-setup)</code> in your init file.</p>
-        <a class="cta" href="https://github.com/parenworks/clatter.el/blob/main/GUIDE.org">Read the guide &#8599;</a>
-      </div>
-      <figure><a href="/emacs.png"><img loading="lazy" src="/emacs.png" width="1857" height="1280" alt="Clatter running in Emacs in light and dark themes"></a><figcaption>Clatter in Emacs / light + dark</figcaption></figure>
+      <div><h3>clatter.el <span>&#8594;</span> IRC</h3><p>Connect straight to a network. When the server supports IRCv3 chat history, clatter.el can request recent messages on reconnect.</p></div>
+      <div><h3>clatter.el <span>&#8594;</span> <a href="https://bouncer.paren.works/">CLoak</a> <span>&#8594;</span> IRC</h3><p>With a bouncer, you can close Emacs while CLoak stays connected. It buffers messages for playback and can use <a href="https://kairos.paren.works/">Kairos</a> for persistence. Neither is required to run clatter.el.</p></div>
     </div>
   </section>
   <section class="wrap block" id="community">
-    <div class="tag">04 / Community</div>
+    <div class="tag">Community</div>
     <h2>Join the conversation.</h2>
     <p>We build our software in the open. Come and talk to us about Common Lisp, Emacs, our projects, or something you&rsquo;re building yourself.</p>
     <p><strong>#paren.works on Libera.Chat</strong> &middot; No installation required.</p>
     <a class="cta" href="https://web.libera.chat/#paren.works">Join the conversation &#8594;</a>
   </section>
 </main>
-<footer class="wrap"><a class="brand" href="/"><img src="/mark.svg" width="30" height="27" alt="">Clatter</a><a href="https://github.com/parenworks/clatter.el/blob/main/LICENSE">MIT licence</a><a href="https://fluxion.paren.works/">Fluxion</a><a href="https://paren.works/projects">Paren.Works &#8599;</a></footer>
+<dialog id="compare" aria-label="The same conversation in two clients">
+  <div class="bar">
+    <div role="group" aria-label="Screenshot">
+      <button data-view="terminal">CLatter</button>
+      <button data-view="emacs">clatter.el</button>
+    </div>
+    <button id="close-view" autofocus>Close &#10005;</button>
+  </div>
+  <a id="full-size"><img alt=""></a>
+  <p class="note" aria-live="polite"></p>
+</dialog>
+<footer class="wrap"><a class="brand" href="/"><img src="/mark.svg" width="30" height="27" alt="">Clatter</a><a href="#family">Back to the family &#8593;</a><a href="https://fluxion.paren.works/">Fluxion</a><a href="https://paren.works/projects">Paren.Works &#8599;</a></footer>

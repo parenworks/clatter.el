@@ -1,4 +1,13 @@
-#+title: Clatter public website
+#+title: Clatter family website
+
+The site covers the original CLatter terminal client, clatter-irc,
+clatter.el and the clatter-clim prototype. The dates refer to the first
+commits in each project, not to release dates. The McCLIM diagram
+describes the design, not a working browser client.
+
+The Emacs screenshot is the original from =../images/screenshot.png=.
+=terminal.webp= is an offline replay of the same sample lines rendered by
+CLatter at =e637ee6= with an 86 by 21 terminal. Newest lines appear first.
 
 From =site/= with SBCL, Quicklisp, and a sibling Fluxion checkout
 (tested at =a615ea9=; override its directory with =FLUXION_ROOT=):

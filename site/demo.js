@@ -1,5 +1,34 @@
 (() => {
   const get = id => document.getElementById(id);
+  const viewer = get("compare");
+  const views = viewer.querySelectorAll("[data-view]");
+
+  function showCapture(project) {
+    const source = get(project).querySelector(".capture img");
+    const image = viewer.querySelector("img");
+    image.src = get("full-size").href = source.src;
+    image.alt = source.alt;
+    views.forEach(button => button.setAttribute("aria-pressed", button.dataset.view === project));
+    const label = project === "terminal" ? "CLatter / offline replay, newest first" : "clatter.el / original screenshot, oldest first";
+    viewer.querySelector("p").textContent = `${label}. Select the image for full size.`;
+  }
+
+  if (viewer.showModal) {
+    document.querySelectorAll(".capture, .compare").forEach(link => {
+      link.addEventListener("click", event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        showCapture(link.pathname === "/emacs.png" ? "emacs" : "terminal");
+        viewer.showModal();
+      });
+    });
+    views.forEach(button => button.addEventListener("click", () => showCapture(button.dataset.view)));
+    get("close-view").addEventListener("click", () => viewer.close());
+    viewer.addEventListener("click", event => {
+      if (event.target === viewer) viewer.close();
+    });
+  }
+
   const buttons = [...get("buffers").querySelectorAll("button")];
   const input = get("message");
   const lines = get("lines");
