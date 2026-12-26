@@ -1383,13 +1383,14 @@ non-nil, are the message tags to be affixed to the message."
       (put-text-property 0 (length echo-text)
                          'clatter-reply-to reply-to echo-text))
     (setq label
-          (clatter-send-labeled conn
-                                (clatter-irc-privmsg
-                                 target
-                                 (if (eq 'action msg-type)
-                                     (clatter-irc-ctcp-action-format text)
-                                   text)
-                                 tags)))
+          (clatter-send-labeled
+           conn
+           (clatter-format-line
+            "PRIVMSG" target
+            (if (eq 'action msg-type)
+                (clatter-irc-ctcp-action-format text)
+              text))
+           tags))
     (cond
      ;; If the server has echo-message and clatter-self-echo-mode is
      ;; 'optimistic, we can tentatively echo the message locally in the

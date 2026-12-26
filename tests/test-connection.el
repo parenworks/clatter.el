@@ -454,9 +454,9 @@
           scheduled)
       (unwind-protect
           (cl-letf (((symbol-function 'run-at-time)
-                     (lambda (at &rest args)
-                       (setq scheduled (list at args)))))
-            (let ((label (clatter-send-labeled conn "WHOIS alice" #'ignore)))
+                     (lambda (at &rest _args)
+                       (setq scheduled (list at)))))
+            (let ((label (clatter-send-labeled conn "WHOIS alice" nil #'ignore)))
               (should (string= label "clatter0"))
               (should (string= (clatter-test-last-sent)
                                "@label=clatter0 WHOIS alice"))
@@ -467,7 +467,8 @@
                                                (clatter-connection-pending-labels conn))
                                      :batch-id))
               (should scheduled)
-              (should (> (car scheduled) 0))))
+              (should (= clatter-labeled-response-timeout
+                         (car scheduled)))))
         (clatter-test-cleanup)))))
 
 (ert-deftest clatter-test-send-labeled-unsupported ()
@@ -476,10 +477,57 @@
     (let ((conn (clatter-test-make-connection)))
       (unwind-protect
           (progn
-            (should-not (clatter-send-labeled conn "WHOIS alice" #'ignore))
+            (should-not (clatter-send-labeled conn "WHOIS alice" nil #'ignore))
             (should (string= (clatter-test-last-sent) "WHOIS alice"))
             (should (zerop (hash-table-count
                             (clatter-connection-pending-labels conn)))))
+        (clatter-test-cleanup)))))
+
+(ert-deftest clatter-test-send-labeled-merges-tags ()
+  "The label joins the command's own tags into a single tag list."
+  (clatter-test-with-mock-send
+    (let ((conn (clatter-test-make-connection-with-caps
+                 '("batch" "labeled-response"))))
+      (unwind-protect
+          (progn
+            (clatter-send-labeled conn
+                                  (clatter-format-line "PRIVMSG" "#test" "hello world")
+                                  '(("+reply" . "abc")))
+            (let ((msg (clatter-test-parse (clatter-test-last-sent))))
+              (should (string= (clatter-test-last-sent)
+                               "@label=clatter0;+reply=abc PRIVMSG #test :hello world"))
+              (should (string= (clatter-message-command msg) "PRIVMSG"))
+              (should (equal (clatter-parse-tags (clatter-message-tags msg))
+                             '(("label" . "clatter0") ("+reply" . "abc"))))))
+        (clatter-test-cleanup)))))
+
+(ert-deftest clatter-test-send-labeled-unsupported-keeps-tags ()
+  "An incapable connection still sends the command's tags, without a label."
+  (clatter-test-with-mock-send
+    (let ((conn (clatter-test-make-connection)))
+      (unwind-protect
+          (progn
+            (should-not (clatter-send-labeled
+                         conn (clatter-format-line "PRIVMSG" "#test" "hi there")
+                         '(("+reply" . "abc"))))
+            (should (string= (clatter-test-last-sent)
+                             "@+reply=abc PRIVMSG #test :hi there")))
+        (clatter-test-cleanup)))))
+
+(ert-deftest clatter-test-send-labeled-sends-relative-delay ()
+  "run-at-time receives the timeout as a relative delay; 0 skips the timer."
+  (clatter-test-with-mock-send
+    (let ((conn (clatter-test-make-connection-with-caps
+                 '("batch" "labeled-response")))
+          scheduled)
+      (unwind-protect
+          (cl-letf (((symbol-function 'run-at-time)
+                     (lambda (at &rest _args) (push at scheduled))))
+            (clatter-send-labeled conn "WHOIS alice" nil #'ignore 0.05)
+            (clatter-send-labeled conn "WHOIS bob" nil #'ignore 0)
+            (should (equal scheduled '(0.05)))
+            (should (gethash "clatter0" (clatter-connection-pending-labels conn)))
+            (should (gethash "clatter1" (clatter-connection-pending-labels conn))))
         (clatter-test-cleanup)))))
 
 (ert-deftest clatter-test-labeled-response-timeout-discards-entry ()

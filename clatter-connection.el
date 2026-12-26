@@ -1070,33 +1070,39 @@ prerequisite."
     (and (member "labeled-response" caps)
          (member "batch" caps))))
 
-(defun clatter-send-labeled (conn command &optional callback timeout)
+(defun clatter-send-labeled (conn command &optional tags-alist callback timeout)
   "Send COMMAND on CONN tagged with a labeled-response label.
 
-When labeled-response is supported on CONN, generates a label with
-`clatter-generate-label', sends the command as @label=L COMMAND and returns
-the label.  When CALLBACK is non-nil it is registered in the connection's
-pending-labels and called with (CONN LINES) once the labeled response
-completes: LINES is a one-element list for a single-line response and the
-interior messages of the batch for a batched one.  TIMEOUT (default
-`clatter-labeled-response-timeout') bounds how long a registered entry may
-wait; 0 disables it.  When the capability is not supported, sends COMMAND
-plain and returns nil."
+COMMAND must not carry its own tag prefix. When TAGS-ALIST is non-nil
+it is serialized into the same tag list as the generated label, so a
+command that already carries tags stays a single valid tag list. When
+labeled-response is supported on CONN, generates a label with
+`clatter-generate-label', sends the command as @label=L [;tags] COMMAND
+and returns the label. When CALLBACK is non-nil it is registered in the
+connection's pending-labels and called with (CONN LINES) once the labeled
+response completes: LINES is a one-element list for a single-line
+response and the interior messages of the batch for a batched one.
+TIMEOUT (default `clatter-labeled-response-timeout') bounds how long a
+registered entry may wait; 0 disables it. When the capability is not
+supported, sends COMMAND with TAGS-ALIST plain and returns nil."
   (if (clatter-labeled-response-supported-p conn)
       (let* ((label (clatter-generate-label conn))
              (seconds (or timeout clatter-labeled-response-timeout))
              (deadline (when (and (numberp seconds) (> seconds 0))
-                         (+ (float-time) seconds))))
+                         (+ (float-time) seconds)))
+             (line (clatter-format-tagged-command
+                    command
+                    (append (list (cons "label" label)) tags-alist))))
         (when callback
           (puthash label (list :label label :callback callback
                                :deadline deadline :batch-id nil)
                    (clatter-connection-pending-labels conn))
           (when deadline
-            (run-at-time deadline nil #'clatter--labeled-response-timeout
+            (run-at-time seconds nil #'clatter--labeled-response-timeout
                          conn label)))
-        (clatter-send conn (format "@label=%s %s" label command))
+        (clatter-send conn line)
         label)
-    (clatter-send conn command)
+    (clatter-send conn (clatter-format-tagged-command command tags-alist))
     nil))
 
 (defun clatter--labeled-response-timeout (conn label)
