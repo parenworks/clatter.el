@@ -1,0 +1,29 @@
+[Unit]
+Description=Clatter public website and offline IRC demonstration
+After=network.target
+
+[Service]
+Type=exec
+User=clatter-site
+Group=clatter-site
+WorkingDirectory=/opt/clatter-site/current/site
+ExecStart=/opt/clatter-site/current/site/server
+Environment=PORT=5317
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
