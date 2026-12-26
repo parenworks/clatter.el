@@ -340,7 +340,7 @@ Returns an Emacs time value or nil."
   "Parse ISO8601 TIME-STRING to Emacs time value.
 Returns nil on failure."
   (condition-case nil
-      (encode-time (iso8601-parse time-string))
+      (encode-time (iso8601-parse time-string t))
     (error nil)))
 
 ;; --- IRC Line Formatting ---
