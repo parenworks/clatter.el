@@ -20,6 +20,12 @@ and the details of SASL, bouncers, proxies and troubleshooting.
 #+ATTR_ORG: :width 800
 [[file:images/screenshot.png]]
 
+** Community and support
+
+[[https://web.libera.chat/#paren.works][Join the conversation]] in =#paren.works= on Libera.Chat. Ask about Emacs,
+IRC or a project of your own. You can join in your browser without installing
+anything. For reproducible bugs, please use [[https://github.com/parenworks/clatter.el/issues][GitHub Issues]].
+
 ** Requirements
 
 | Requirement | Notes                                                            |
@@ -134,6 +140,14 @@ machine irc.libera.chat login yournick port 6697 password yourpassword
   (require 'gnutls)
   (clatter-setup))
 #+END_SRC
+
+*** CLoak and other shared bouncers
+
+Set =:bouncer t= so Clatter leaves nickname recovery and NickServ login to
+the bouncer. Set =:nick= to your upstream nickname. If you change it, keep
+the previous device identifier as =:username= to retain your playback
+position in CLoak. Clatter only requests a network list when the bouncer
+negotiates the Soju capability.
 
 *** soju bouncer
 
@@ -288,7 +302,8 @@ Thanks to the people who have contributed to clatter.el:
   filtering, input history, WHOIS numerics, buffer cleanup hooks, CTCP
   ACTION/NOTICE consolidation with server-time, stricter mention matching,
   error numeric display, AWAY status broadcast, channel list robustness,
-  keymap consolidation
+  keymap consolidation, visible input control codes, labeled-response
+  reconciliation and precise history paging
 - [[https://github.com/trevarj][trevarj]] (Trevor Arjeski) - SOCKS5 / Tor proxy support, auth-source server
   password lookup, left-side timestamps, message filling, fool visibility
   toggling, theme-aware faces

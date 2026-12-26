@@ -72,7 +72,8 @@ form button,.bar button{color:var(--amber);padding:.3rem}
 h3{font:1.2rem var(--mono);margin-bottom:1rem}
 h3 span,code{color:var(--amber)}
 .install{gap:7%}
-.install .cta{margin-top:1.7rem}
+.install .cta,#community .cta{margin-top:1.7rem}
+#community p+p{margin-top:1rem}
 figcaption{color:var(--muted)}
 ol{font-size:.86rem;line-height:2;overflow-wrap:anywhere;padding-left:1.6rem}
 footer{flex-wrap:wrap;padding-block:2.3rem}

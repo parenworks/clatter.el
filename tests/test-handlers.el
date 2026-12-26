@@ -1227,6 +1227,24 @@
             (should-not (clatter-test-sent-matching "NickServ"))))
       (clatter-test-cleanup))))
 
+(ert-deftest clatter-test-welcome-bouncer-lists-only-negotiated-networks ()
+  "A shared bouncer may assign another nick without supporting Soju."
+  (dolist (caps '(nil ("soju.im/bouncer-networks")))
+    (let ((conn (clatter-test-make-connection "shared" "device")))
+      (setf (clatter-connection-desired-nick conn) "device"
+            (clatter-connection-cap-enabled conn) caps)
+      (unwind-protect
+          (clatter-test--with-live-config
+              conn '(:nick "device" :username "device" :bouncer t)
+            (clatter-test-with-mock-send
+              (clatter-dispatch-message
+               conn (clatter-test-parse ":bouncer 001 assigned :Welcome"))
+              (should (equal "assigned" (clatter-connection-nick conn)))
+              (should-not (clatter-connection-nick-reclaim-timer conn))
+              (should (eq (not caps)
+                          (not (clatter-test-sent-matching "BOUNCER LISTNETWORKS"))))))
+        (clatter-test-cleanup)))))
+
 (ert-deftest clatter-test-welcome-identifies-for-non-bouncer-live-config ()
   "Non-bouncer connections retain automatic IDENTIFY using live config."
   (let ((conn (clatter-test-make-connection "znc" "testnick")))

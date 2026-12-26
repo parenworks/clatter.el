@@ -353,7 +353,9 @@ unless DISCARD omits its construction."
                                    (process-get proc :clatter-config))
                               (cdr (assoc (clatter-connection-network-id conn)
                                           clatter-networks #'equal)))))
-         (when (clatter-bouncer-networks-p bn-config)
+         (when (and (clatter-bouncer-networks-p bn-config)
+                    (member "soju.im/bouncer-networks"
+                            (clatter-connection-cap-enabled conn)))
            (clatter-send conn "BOUNCER LISTNETWORKS")))
        ;; Start nick reclaim if we ended up with a fallback nick
        (clatter--maybe-start-nick-reclaim conn))
