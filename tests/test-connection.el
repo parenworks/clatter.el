@@ -483,6 +483,28 @@
                             (clatter-connection-pending-labels conn)))))
         (clatter-test-cleanup)))))
 
+(ert-deftest clatter-test-send-labeled-legacy-callback ()
+  "A third-argument callback receives the original labeled message once."
+  (clatter-test-with-mock-send
+    (let ((conn (clatter-test-make-connection-with-caps
+                 '("batch" "labeled-response")))
+          (clatter-labeled-response-timeout 0)
+          received)
+      (unwind-protect
+          (dolist (reply '("ACK" "BATCH +b labeled-response"))
+            (let* ((label (clatter-send-labeled
+                           conn "WHOIS alice" (lambda (msg) (push msg received))))
+                   (msg (clatter-test-parse (format "@label=%s :server %s" label reply))))
+              (should (equal (clatter-test-last-sent)
+                             (format "@label=%s WHOIS alice" label)))
+              (clatter-dispatch-message conn msg)
+              (should (eq (pop received) msg))
+              (should-not (gethash label (clatter-connection-pending-labels conn)))
+              (when (string-prefix-p "BATCH" reply)
+                (clatter-dispatch-message conn (clatter-test-parse ":server BATCH -b")))
+              (should-not received)))
+        (clatter-test-cleanup)))))
+
 (ert-deftest clatter-test-send-labeled-merges-tags ()
   "The label joins the command's own tags into a single tag list."
   (clatter-test-with-mock-send

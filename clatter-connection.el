@@ -1077,33 +1077,37 @@ COMMAND must not carry its own tag prefix. When TAGS-ALIST is non-nil
 it is serialized into the same tag list as the generated label, so a
 command that already carries tags stays a single valid tag list. When
 labeled-response is supported on CONN, generates a label with
-`clatter-generate-label', sends the command as @label=L [;tags] COMMAND
+`clatter-generate-label', sends the command as @label=L[;tags] COMMAND
 and returns the label. When CALLBACK is non-nil it is registered in the
 connection's pending-labels and called with (CONN LINES) once the labeled
 response completes: LINES is a one-element list for a single-line
 response and the interior messages of the batch for a batched one.
+For compatibility, a function in place of TAGS-ALIST receives the
+original labeled message as its sole argument, including a BATCH header.
 TIMEOUT (default `clatter-labeled-response-timeout') bounds how long a
 registered entry may wait; 0 disables it. When the capability is not
 supported, sends COMMAND with TAGS-ALIST plain and returns nil."
-  (if (clatter-labeled-response-supported-p conn)
-      (let* ((label (clatter-generate-label conn))
-             (seconds (or timeout clatter-labeled-response-timeout))
-             (deadline (when (and (numberp seconds) (> seconds 0))
-                         (+ (float-time) seconds)))
-             (line (clatter-format-tagged-command
-                    command
-                    (append (list (cons "label" label)) tags-alist))))
-        (when callback
-          (puthash label (list :label label :callback callback
-                               :deadline deadline :batch-id nil)
-                   (clatter-connection-pending-labels conn))
-          (when deadline
-            (run-at-time seconds nil #'clatter--labeled-response-timeout
-                         conn label)))
-        (clatter-send conn line)
-        label)
-    (clatter-send conn (clatter-format-tagged-command command tags-alist))
-    nil))
+  (let* ((legacy (functionp tags-alist))
+         (callback (if legacy tags-alist callback))
+         (tags (unless legacy tags-alist)))
+    (if (clatter-labeled-response-supported-p conn)
+        (let* ((label (clatter-generate-label conn))
+               (seconds (or timeout clatter-labeled-response-timeout))
+               (deadline (when (and (numberp seconds) (> seconds 0))
+                           (+ (float-time) seconds)))
+               (line (clatter-format-tagged-command
+                      command (cons (cons "label" label) tags))))
+          (when callback
+            (puthash label (list :label label :callback callback :legacy legacy
+                                 :deadline deadline :batch-id nil)
+                     (clatter-connection-pending-labels conn))
+            (when deadline
+              (run-at-time seconds nil #'clatter--labeled-response-timeout
+                           conn label)))
+          (clatter-send conn line)
+          label)
+      (clatter-send conn (clatter-format-tagged-command command tags))
+      nil)))
 
 (defun clatter--labeled-response-timeout (conn label)
   "Discard CONN's pending labeled-response entry for LABEL."
