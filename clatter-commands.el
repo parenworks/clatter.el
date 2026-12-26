@@ -18,6 +18,7 @@
 (require 'clatter-model)
 (require 'clatter-ui)
 (require 'clatter-list)
+(require 'clatter-banlist)
 (require 'clatter-search)
 (require 'clatter-pals)
 
@@ -897,6 +898,22 @@ For channels, sends PART first."
       (message "Not connected."))))
 
 (clatter-defcommand "list" #'clatter-cmd-list)
+
+(defun clatter-cmd-banlist (args)
+  "Show the ban list for the current channel, or for ARGS if given.
+Usage: /banlist [CHANNEL]."
+  (let ((conn (clatter--current-conn))
+        (target (string-trim args)))
+    (if conn
+        (cond
+         ((not (string-empty-p target))
+          (clatter-banlist-request conn target))
+         ((and clatter--target (clatter-channel-name-p clatter--target))
+          (clatter-banlist-request conn clatter--target))
+         (t (message "Usage: /banlist [CHANNEL]")))
+      (message "Not connected."))))
+
+(clatter-defcommand "banlist" #'clatter-cmd-banlist)
 
 (defun clatter-cmd-search (args)
   "Search all IRC logs for ARGS.
