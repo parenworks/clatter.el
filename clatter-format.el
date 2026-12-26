@@ -29,6 +29,13 @@ Overrides `clatter-format-enable'."
   :type 'boolean
   :group 'clatter)
 
+(defface clatter-format-control-face
+  '((t :box t))
+  "Face for IRC formatting control codes displayed in the input.
+Codes are shown as short boxed labels (e.g. `B' for bold, `C04,12' for
+a color code) so that they can be identified and edited."
+  :group 'clatter)
+
 ;; --- mIRC Color Palette ---
 ;; Standard 16-color mIRC palette
 
@@ -127,6 +134,18 @@ this never errors on non-Latin-1 codepoints (e.g. U+2234)."
 (defconst clatter-format--strikethrough ?\x1E)
 (defconst clatter-format--underline ?\x1F)
 (defconst clatter-format--monospace ?\x11)
+
+(defconst clatter-format--control-labels
+  `((,clatter-format--bold "B" "bold")
+    (,clatter-format--color "C" "color")
+    (,clatter-format--hex-color "#" "hex color")
+    (,clatter-format--reset "*" "reset")
+    (,clatter-format--reverse "R" "reverse video")
+    (,clatter-format--italic "I" "italic")
+    (,clatter-format--strikethrough "S" "strikethrough")
+    (,clatter-format--underline "U" "underline")
+    (,clatter-format--monospace "M" "monospace"))
+  "Alist of mIRC control characters: (CHAR LABEL NAME).")
 
 ;; --- Parser ---
 
@@ -258,10 +277,30 @@ is non-nil for a recognized formatting control and its consumed arguments."
            (push (if face (propertize run 'face face) run) result)))))
     (apply #'concat (nreverse result))))
 
+(defun clatter-format--control-info (ch)
+  "Return the display label and name of the control character CH.
+The result is a cons `(LABEL . NAME)'; NAME is a short human-readable
+description of the code.  Returns nil for an unrecognized character."
+  (let ((entry (assq ch clatter-format--control-labels)))
+    (and entry (cons (nth 1 entry) (nth 2 entry)))))
+
+(defun clatter-format--control-display (ch args)
+  "Return the displayed string for control character CH with ARGS.
+The result is the label for CH (e.g. `C' for color) followed by ARGS,
+faced with `clatter-format-control-face' and carrying a tooltip that
+names the code, so the raw control byte is identifiable and editable."
+  (let ((info (clatter-format--control-info ch)))
+    (propertize
+     (concat (or (car info) "") args)
+     'face 'clatter-format-control-face
+     'help-echo (format "IRC control: %s" (or (cdr info) "unknown")))))
+
 (defun clatter-format-propertize-region (beg end)
   "Render IRC formatting between BEG and END using overlays.
-The buffer text and its existing text properties are not changed.  Return
-the generated overlays, or nil when the region contains no formatting."
+The buffer text and its existing text properties are not changed.
+Control codes are shown as boxed labeled codes (e.g. `B' for bold,
+`C04,12' for a color) in `clatter-format-control-face'.  Return the
+generated overlays, or nil when the region contains no formatting."
   (let ((text (buffer-substring-no-properties beg end))
         overlays)
     (clatter-format--scan
@@ -271,8 +310,13 @@ the generated overlays, or nil when the region contains no formatting."
          (let ((overlay (make-overlay (+ beg start) (+ beg finish))))
            (overlay-put overlay 'evaporate t)
            (overlay-put overlay 'clatter-input-formatting t)
-           (overlay-put overlay (if control-p 'display 'face)
-                        (if control-p "" face))
+           (overlay-put
+            overlay (if control-p 'display 'face)
+            (if control-p
+                (clatter-format--control-display
+                 (aref text start)
+                 (substring-no-properties text (1+ start) finish))
+              face))
            (push overlay overlays)))))
     (nreverse overlays)))
 

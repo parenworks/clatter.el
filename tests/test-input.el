@@ -770,8 +770,9 @@ positions or it deletes the wrong (message) text."
           (goto-char clatter--input-marker)
           (push-mark (clatter--input-end) t t)
           (call-interactively command)
-          (let ((raw (concat (string control) "word" (string control)))
-                (overlays (clatter-input-test--formatting-overlays)))
+          (let* ((raw (concat (string control) "word" (string control)))
+                 (overlays (clatter-input-test--formatting-overlays))
+                 (label (car (clatter-format--control-info control))))
             (should (eq (lookup-key clatter-input-formatting-mode-map
                                     (kbd (concat "C-c C-f " key)))
                         command))
@@ -779,7 +780,15 @@ positions or it deletes the wrong (message) text."
             (should (= (length overlays) 3))
             (should (= (seq-count
                         (lambda (overlay)
-                          (equal (overlay-get overlay 'display) ""))
+                          (and-let* ((display (overlay-get overlay 'display)))
+                            (equal (substring-no-properties display) label)))
+                        overlays)
+                       2))
+            (should (= (seq-count
+                        (lambda (overlay)
+                          (and-let* ((display (overlay-get overlay 'display)))
+                            (eq (get-text-property 0 'face display)
+                                'clatter-format-control-face)))
                         overlays)
                        2))
             (should (equal
@@ -792,6 +801,37 @@ positions or it deletes the wrong (message) text."
             (clatter-input-formatting-mode 1)
             (primitive-undo 1 buffer-undo-list)
             (should (equal (clatter--get-input) "word"))))))))
+
+(ert-deftest clatter-input-formatting-control-display ()
+  "Control codes display as labeled codes and remain editable."
+  (clatter-input-test--with 'oldest-first
+    (should clatter-input-formatting-mode)
+    (let* ((raw (concat (string clatter-format--color) "04,12word"))
+           (input-start (marker-position clatter--input-marker)))
+      (clatter--set-input raw)
+      (let* ((overlays (clatter-input-test--formatting-overlays))
+             (control-ov (seq-find (lambda (ov) (overlay-get ov 'display))
+                                   overlays)))
+        (should (= (length overlays) 2))
+        (should control-ov)
+        (let ((display (overlay-get control-ov 'display)))
+          (should (= (overlay-start control-ov) input-start))
+          (should (= (overlay-end control-ov) (+ input-start 6)))
+          (should (equal (substring-no-properties display) "C04,12"))
+          (should (eq (get-text-property 0 'face display)
+                      'clatter-format-control-face))
+          (should (equal (get-text-property 0 'help-echo display)
+                         "IRC control: color")))
+        (should (equal (clatter--get-input) raw))
+        ;; Deleting the code's arguments re-renders the displayed label.
+        (delete-region (1+ input-start) (+ input-start 6))
+        (let ((overlays (clatter-input-test--formatting-overlays)))
+          (should (= (length overlays) 1))
+          (should (equal (substring-no-properties
+                          (overlay-get (car overlays) 'display))
+                         "C"))
+          (should (equal (clatter--get-input)
+                         (concat (string clatter-format--color) "word"))))))))
 
 (ert-deftest clatter-input-formatting-color ()
   "Indexed colors wrap input and update their visible extent after edits."
