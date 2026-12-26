@@ -1,0 +1,23 @@
+#+title: Clatter public website
+
+From =site/= with SBCL, Quicklisp, and a sibling Fluxion checkout
+(tested at =a615ea9=; override its directory with =FLUXION_ROOT=):
+
+#+begin_src sh
+PORT=25417 sbcl --noinform --non-interactive --load server.lisp
+#+end_src
+
+The listener uses loopback only. To build an executable, set
+=CLATTER_SITE_BUILD= to an absolute output filename while loading
+=server.lisp=. Run it from =site/= with the static files and
+=../images/screenshot.png= available. The default port is 5317.
+
+The sample runs entirely in the tab, with two channels, a private
+buffer, local drafts, and simulated missed messages. Only the example
+=/query ada=, =/join #lisp= and =/join #clatter= commands are handled.
+There are no connections to Emacs, IRC, CLoak or Kairos. The server
+serves an allowlist of static assets and the Fluxion-rendered page.
+
+#+begin_src sh
+uv run --no-project --with playwright python check.py http://127.0.0.1:25417/
+#+end_src

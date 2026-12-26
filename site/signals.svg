@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 500">
+  <defs>
+    <pattern id="mesh" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.2" fill="#78eeaa" opacity=".26"/>
+    </pattern>
+    <pattern id="led" width="8" height="8" patternUnits="userSpaceOnUse">
+      <rect x=".8" y=".8" width="6.4" height="6.4" rx="1.5" fill="#fff"/>
+    </pattern>
+    <mask id="screen"><rect width="640" height="500" fill="url(#led)"/></mask>
+    <filter id="halo" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="12"/></filter>
+    <linearGradient id="green" x2="0" y2="1"><stop stop-color="#ceffbd"/><stop offset="1" stop-color="#53f494"/></linearGradient>
+    <g id="messages">
+      <path d="M96 88h272v16h16v16h16v64h-24v-56h-16v-16H104v16H88v168h16v16h40v48l48-48h80v24h-72l-64 64h-16v-64H96v-16H80v-16H64V120h16v-16h16z" fill="url(#green)"/>
+      <path fill="#a2ffa6" fill-rule="evenodd" d="M192 136h24v32h40v-32h24v32h32v24h-32v40h24v24h-24v32h-24v-32h-40v32h-24v-32h-32v-24h32v-40h-24v-24h24z M216 192v40h40v-40z" transform="translate(34) skewX(-9)"/>
+      <path fill="#ffb760" fill-rule="evenodd" d="M328 208h216v16h16v16h16v120h-16v16h-16v16h-24v56h-16l-56-56H328v-16h-16v-16h-16V240h16v-16h16z M336 232v16h-16v104h16v16h120l40 40v-40h40v-16h16V248h-16v-16z"/>
+      <path fill="#ffcb83" d="M360 288h32v32h-32zm64 0h32v32h-32zm64 0h32v32h-32z"/>
+    </g>
+  </defs>
+  <rect width="640" height="500" fill="url(#mesh)"/>
+  <g stroke="#88e3ac" opacity=".5" fill="none">
+    <path d="M10 48V10h38m544 0h38v38M10 452v38h38m544 0h38v-38M452 64v72h109M96 444h135v-44" stroke-dasharray="5 5"/>
+    <path d="M494 64h32m-16-16v32M80 444h32m-16-16v32M573 136h20m-10-10v20"/>
+  </g>
+  <use href="#messages" filter="url(#halo)" opacity=".57"/>
+  <use href="#messages" mask="url(#screen)"/>
+</svg>

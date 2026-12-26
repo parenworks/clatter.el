@@ -1,0 +1,67 @@
+<header class="wrap">
+  <a class="brand" href="/"><img width="37" height="34" src="/mark.svg" alt="">Clatter</a>
+  <nav><a href="#demo">Try it</a><a href="#playback">Playback</a><a href="#install">Install</a></nav>
+  <a class="source" href="https://github.com/parenworks/clatter.el">GitHub &#8599;</a>
+</header>
+<main>
+  <section class="wrap hero">
+    <div>
+      <div class="tag">IRCv3 / Emacs Lisp / 0.9.0</div>
+      <h1>The<br>conversation<br><em>continues.</em><i></i></h1>
+      <p>Bring IRC into Emacs. Keep a buffer for each channel and private conversation, right beside the code you&rsquo;re working on.</p>
+      <div class="actions"><a class="cta" href="#demo">Try a session &#8595;</a><a href="#install">Install from MELPA</a></div>
+    </div>
+    <img src="/signals.svg" width="640" height="500" alt="A channel and a private message in glowing green and amber pixels">
+  </section>
+  <section class="band" id="demo">
+    <div class="wrap block">
+      <div class="tag">01 / Interactive session</div>
+      <h2>Step away. <em>Catch up.</em></h2>
+      <p>Switch buffers or send a line. Disconnect the simulated client, let a few messages arrive, then reconnect to read what you missed.</p>
+      <div class="console">
+        <div class="bar"><span id="connection">Connected</span><span>irc.example / guest</span><button id="reset">Reset</button></div>
+        <div class="screen">
+          <div id="buffers" role="group" aria-label="Conversation buffers">
+            <button aria-pressed="true" data-name="#clatter">#clatter</button>
+            <button aria-pressed="false" data-name="#lisp">#lisp</button>
+            <button aria-pressed="false" data-name="ada">ada</button>
+          </div>
+          <div class="window">
+            <div id="topic"></div>
+            <div id="lines" role="log" aria-label="Conversation" tabindex="0"></div>
+            <form><label for="message">guest&gt;</label><input id="message" autocomplete="off" placeholder="Write a message" aria-label="Message" maxlength="240" required><button>Send</button></form>
+          </div>
+        </div>
+        <div class="mode"><span id="buffer"></span><span>Clatter &nbsp; (IRC)</span></div>
+      </div>
+      <div class="controls"><button id="toggle">Disconnect</button><button id="queue" disabled>Queue a message</button><span id="notice" role="status">Try /query ada or /join #lisp</span></div>
+      <p class="note">Browser simulation only. Nothing is sent to IRC or stored on the server. Refresh to clear the session.</p>
+      <noscript>JavaScript is needed for the simulation.</noscript>
+    </div>
+  </section>
+  <section class="wrap block" id="playback">
+    <div class="tag">02 / Connections</div>
+    <h2>Direct by default.</h2>
+    <div class="routes">
+      <div><h3>Clatter <span>&#8594;</span> IRC</h3><p>Connect straight to a network. When the server supports IRCv3 chat history, Clatter can request recent messages on reconnect.</p></div>
+      <div><h3>Clatter <span>&#8594;</span> <a href="https://bouncer.paren.works/">CLoak</a> <span>&#8594;</span> IRC</h3><p>With a bouncer, you can close Emacs while CLoak stays connected. It buffers messages for playback and can use <a href="https://kairos.paren.works/">Kairos</a> for persistence. Clatter needs neither to run.</p></div>
+    </div>
+  </section>
+  <section class="band" id="install">
+    <div class="wrap block install">
+      <div>
+        <div class="tag">03 / Quick start</div>
+        <h2>Back in Emacs.</h2>
+        <p>Use Emacs 30.1 or newer with GnuTLS for TLS connections. With <a href="https://melpa.org/#/clatter">MELPA</a> configured, install the package and try a network.</p>
+        <ol>
+          <li><code>M-x package-install RET clatter RET</code></li>
+          <li><code>M-x clatter-quick-connect RET</code></li>
+        </ol>
+        <p>Choose a server and nickname. For regular use, configure your networks and call <code>(clatter-setup)</code> in your init file.</p>
+        <a class="cta" href="https://github.com/parenworks/clatter.el/blob/main/GUIDE.org">Read the guide &#8599;</a>
+      </div>
+      <figure><a href="/emacs.png"><img loading="lazy" src="/emacs.png" width="1857" height="1280" alt="Clatter running in Emacs in light and dark themes"></a><figcaption>Clatter in Emacs / light + dark</figcaption></figure>
+    </div>
+  </section>
+</main>
+<footer class="wrap"><a class="brand" href="/"><img src="/mark.svg" width="30" height="27" alt="">Clatter</a><a href="https://github.com/parenworks/clatter.el/blob/main/LICENSE">MIT licence</a><a href="https://fluxion.paren.works/">Fluxion</a><a href="https://paren.works/projects">Paren.Works &#8599;</a></footer>
