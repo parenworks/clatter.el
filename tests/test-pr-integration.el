@@ -147,12 +147,12 @@
 ;; --- #22: /say command ---
 
 (ert-deftest clatter-test-cmd-say-sends-text ()
-  "/say forwards trimmed text via clatter--send-message."
+  "/say forwards text via clatter--send-message, trimming only the tail."
   (let ((sent nil))
     (cl-letf (((symbol-function 'clatter--send-message)
                (lambda (text) (setq sent text))))
       (clatter-cmd-say "  hello world  ")
-      (should (equal sent "hello world")))))
+      (should (equal sent "  hello world")))))
 
 (ert-deftest clatter-test-cmd-say-ignores-empty ()
   "/say with only whitespace sends nothing."

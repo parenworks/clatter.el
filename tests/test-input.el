@@ -917,6 +917,32 @@ positions or it deletes the wrong (message) text."
           (should (equal (clatter-input-ring-nth 0) raw)))
       (remhash (clatter-connection-network-id conn) clatter-connections))))
 
+(ert-deftest clatter-send-input-preserves-leading-whitespace ()
+  "Sending trims trailing whitespace only; leading spaces survive.
+Whitespace-only input sends nothing."
+  (let* ((clatter-send-typing nil)
+         (conn (clatter-test-make-connection "testnet" "me")))
+    (unwind-protect
+        (with-temp-buffer
+          (clatter-mode)
+          (setq-local clatter--network "testnet"
+                      clatter--target "#test"
+                      clatter--buffer-type 'channel)
+          (clatter--setup-prompt (current-buffer))
+          (clatter-test-with-mock-send
+           (goto-char clatter--input-marker)
+           (insert "  hello  ")
+           (clatter-send-input)
+           (should (equal (clatter-test-last-sent)
+                          "PRIVMSG #test :  hello")))
+          (clatter-test-with-mock-send
+           (goto-char clatter--input-marker)
+           (insert "   ")
+           (clatter-send-input)
+           (should (null clatter-test--sent-lines))))
+      (remhash (clatter-connection-network-id conn)
+               clatter-connections))))
+
 ;; --- Slash command dispatch ---
 
 (defmacro clatter-cmd-test--with-channel (target &rest body)
