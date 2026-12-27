@@ -2496,8 +2496,10 @@ Echoes a message describing the current input ring position."
 
 (defun clatter-send-input ()
   "Send the current input line.
-If the input contains multiple lines and exceeds
-`clatter-paste-flood-threshold', prompt before sending."
+Each line whose first non-whitespace character is a slash is executed
+as a command; the remaining lines are sent as messages. If the input
+contains multiple lines and exceeds `clatter-paste-flood-threshold',
+prompt before sending."
   (interactive)
   (let ((input (string-trim (or (clatter--get-input) ""))))
     (when (> (length input) 0)
@@ -2530,12 +2532,7 @@ If the input contains multiple lines and exceeds
          (t
           (clatter--clear-input)
           (setq buffer-undo-list nil)
-          (if (string-prefix-p "/" (car lines))
-              (clatter--handle-command (car lines))
-            ;; Multi-line input goes out as one draft/multiline message
-            ;; when the network supports it, preserving blank lines and
-            ;; layout; otherwise per-line sends (legacy behaviour).
-            (clatter--send-message-multiline input))
+          (clatter--send-input-lines lines)
           ;; Typing-done is a presence signal for the open session; skip it
           ;; when nothing went out (e.g. a disconnected buffer refused the
           ;; message), or we announce activity the server never saw.
@@ -2595,6 +2592,29 @@ when TEXT has no line breaks."
   "Parse and execute INPUT as a /command."
   ;; Forward to clatter-commands.el
   (clatter-execute-command input))
+
+(defun clatter--send-input-lines (lines)
+  "Send LINES in order.
+Lines whose first non-whitespace character is a slash are executed as
+commands; runs of other lines go out together through
+`clatter--send-message-multiline', which sends one draft/multiline
+message when the network supports it (preserving blank lines and
+layout) or per-line sends otherwise."
+  (let ((chunk nil))
+    (dolist (line lines)
+      (let ((trimmed (string-trim-left line)))
+        (if (string-prefix-p "/" trimmed)
+            (progn
+              (clatter--flush-message-chunk chunk)
+              (setq chunk nil)
+              (clatter--handle-command trimmed))
+          (push line chunk))))
+    (clatter--flush-message-chunk chunk)))
+
+(defun clatter--flush-message-chunk (chunk)
+  "Send CHUNK, a list of message lines in reverse order, to the target."
+  (when chunk
+    (clatter--send-message-multiline (string-join (nreverse chunk) "\n"))))
 
 (defun clatter-bol ()
   "Move `point' to the beginning of the current line.
