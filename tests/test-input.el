@@ -917,6 +917,92 @@ positions or it deletes the wrong (message) text."
           (should (equal (clatter-input-ring-nth 0) raw)))
       (remhash (clatter-connection-network-id conn) clatter-connections))))
 
+(ert-deftest clatter-send-input-multiple-command-lines ()
+  "Every /-prefixed line in multi-line input is executed, in order."
+  (let ((clatter-send-typing nil)
+        (conn (clatter-test-make-connection "testnet" "alice")))
+    (unwind-protect
+        (with-temp-buffer
+          (clatter-mode)
+          (setq-local clatter--network "testnet"
+                      clatter--target "#test"
+                      clatter--buffer-type 'channel)
+          (clatter--setup-prompt (current-buffer))
+          (goto-char clatter--input-marker)
+          (insert "/me line 1\n/me line 2")
+          (clatter-test-with-mock-send
+            (clatter-send-input)
+            (should
+             (equal (reverse clatter-test--sent-lines)
+                    (list (concat "PRIVMSG #test :\1ACTION line 1\1")
+                          (concat "PRIVMSG #test :\1ACTION line 2\1"))))))
+      (remhash (clatter-connection-network-id conn) clatter-connections))))
+
+(ert-deftest clatter-send-input-mixed-commands-and-messages ()
+  "Multi-line input interleaves /commands and message lines, in order."
+  (let ((clatter-send-typing nil)
+        (conn (clatter-test-make-connection "testnet" "alice")))
+    (unwind-protect
+        (with-temp-buffer
+          (clatter-mode)
+          (setq-local clatter--network "testnet"
+                      clatter--target "#test"
+                      clatter--buffer-type 'channel)
+          (clatter--setup-prompt (current-buffer))
+          (goto-char clatter--input-marker)
+          (insert "hello\n/me waves\nworld")
+          (clatter-test-with-mock-send
+            (clatter-send-input)
+            (should
+             (equal (reverse clatter-test--sent-lines)
+                    (list "PRIVMSG #test hello"
+                          (concat "PRIVMSG #test :\1ACTION waves\1")
+                          "PRIVMSG #test world")))))
+      (remhash (clatter-connection-network-id conn) clatter-connections))))
+
+(ert-deftest clatter-send-input-blank-line-between-commands ()
+  "A blank line between /commands sends no message of its own."
+  (let ((clatter-send-typing nil)
+        (conn (clatter-test-make-connection "testnet" "alice")))
+    (unwind-protect
+        (with-temp-buffer
+          (clatter-mode)
+          (setq-local clatter--network "testnet"
+                      clatter--target "#test"
+                      clatter--buffer-type 'channel)
+          (clatter--setup-prompt (current-buffer))
+          (goto-char clatter--input-marker)
+          (insert "/me a\n\n/me b")
+          (clatter-test-with-mock-send
+            (clatter-send-input)
+            (should
+             (equal (reverse clatter-test--sent-lines)
+                    (list (concat "PRIVMSG #test :\1ACTION a\1")
+                          (concat "PRIVMSG #test :\1ACTION b\1"))))))
+      (remhash (clatter-connection-network-id conn) clatter-connections))))
+
+(ert-deftest clatter-send-input-leading-whitespace-command-line ()
+  "A /-line with leading whitespace is still executed as a command."
+  (let ((clatter-send-typing nil)
+        (conn (clatter-test-make-connection "testnet" "alice")))
+    (unwind-protect
+        (with-temp-buffer
+          (clatter-mode)
+          (setq-local clatter--network "testnet"
+                      clatter--target "#test"
+                      clatter--buffer-type 'channel)
+          (clatter--setup-prompt (current-buffer))
+          (goto-char clatter--input-marker)
+          (insert "hello\n  /me waves\nworld")
+          (clatter-test-with-mock-send
+            (clatter-send-input)
+            (should
+             (equal (reverse clatter-test--sent-lines)
+                    (list "PRIVMSG #test hello"
+                          (concat "PRIVMSG #test :\1ACTION waves\1")
+                          "PRIVMSG #test world")))))
+      (remhash (clatter-connection-network-id conn) clatter-connections))))
+
 ;; --- Slash command dispatch ---
 
 (defmacro clatter-cmd-test--with-channel (target &rest body)
