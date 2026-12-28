@@ -296,6 +296,111 @@
         (remove-hook 'clatter-wallops-hook notify-handler)
         (clatter-test-cleanup)))))
 
+(ert-deftest clatter-notify-notice-disabled-by-nil ()
+  "Server NOTICE notifications are on by default; nil suppresses them."
+  (let ((conn (clatter-test-make-connection "testnet" "trev"))
+        (clatter-notify-enabled t)
+        (clatter-notify-cooldown 0)
+        (clatter-notify--last-times (make-hash-table :test 'equal))
+        sent)
+    (should (eq (default-value 'clatter-notify-on-notice) t))
+    (let ((clatter-notify-on-notice nil))
+      (cl-letf (((symbol-function 'clatter-notify--send)
+                 (lambda (&rest args) (push args sent))))
+        (clatter-notify--on-notice conn '("server" nil nil) "trev" "hello" nil)
+        (should-not sent)))))
+
+(ert-deftest clatter-notify-notice-global-and-per-network ()
+  "Server NOTICE notifications fire per the global or per-network setting."
+  (let ((conn (clatter-test-make-connection "testnet" "trev"))
+        (other (clatter-test-make-connection "othernet" "trev"))
+        (clatter-notify-enabled t)
+        (clatter-notify-cooldown 0)
+        (clatter-notify--last-times (make-hash-table :test 'equal))
+        calls)
+    (unwind-protect
+        (cl-letf (((symbol-function 'clatter-notify--send)
+                   (lambda (title body &optional _buffer)
+                     (push (cons title body) calls))))
+          (let ((clatter-notify-on-notice nil))
+            (clatter-notify--on-notice
+             conn '("server" nil nil) "trev" "a" nil))
+          (let ((clatter-notify-on-notice '("othernet")))
+            (clatter-notify--on-notice
+             conn '("server" nil nil) "trev" "b" nil))
+          (let ((clatter-notify-on-notice '("testnet")))
+            (clatter-notify--on-notice
+             conn '("server" nil nil) "trev" "c" nil)
+            (clatter-notify--on-notice
+             other '("server" nil nil) "trev" "d" nil))
+          (let ((clatter-notify-on-notice t))
+            (clatter-notify--on-notice
+             other '("server" nil nil) "trev" "e" nil)))
+      (clatter-test-cleanup))
+    (should (equal (nreverse calls)
+                   '(("NOTICE on testnet" . "c")
+                     ("NOTICE on othernet" . "e"))))))
+
+(ert-deftest clatter-notify-notice-user-notice-ignored ()
+  "NOTICE from a real user (with a nick) never triggers a notification."
+  (let ((conn (clatter-test-make-connection "testnet" "trev"))
+        (clatter-notify-enabled t)
+        (clatter-notify-on-notice t)
+        (clatter-notify-cooldown 0)
+        (clatter-notify--last-times (make-hash-table :test 'equal))
+        sent)
+    (unwind-protect
+        (cl-letf (((symbol-function 'clatter-notify--send)
+                   (lambda (&rest args) (push args sent))))
+          (clatter-notify--on-notice
+           conn '("alice" "user" "host") "trev" "quiet" nil)
+          (clatter-notify--on-notice
+           conn '("alice" "user" "host") "#test" "quiet" nil)
+          (should-not sent))
+      (clatter-test-cleanup))))
+
+(ert-deftest clatter-notify-notice-suppressed-for-visible-server-buffer ()
+  "Server NOTICE notifications are suppressed when the server buffer is visible."
+  (let ((conn (clatter-test-make-connection "testnet" "trev"))
+        (clatter-notify-enabled t)
+        (clatter-notify-on-notice t)
+        (clatter-notify-current-buffer nil)
+        (clatter-notify-cooldown 0)
+        (clatter-notify--last-times (make-hash-table :test 'equal))
+        sent)
+    (unwind-protect
+        (let ((server-buf (clatter-get-or-create-buffer "testnet" "*server*" 'server)))
+          (with-current-buffer server-buf
+            (set-window-buffer (selected-window) server-buf))
+          (cl-letf (((symbol-function 'frame-focus-state) (lambda (&rest _) t))
+                    ((symbol-function 'clatter-notify--send)
+                     (lambda (&rest args) (push args sent))))
+            (clatter-notify--on-notice
+             conn '("server" nil nil) "trev" "hello" nil)
+            (should-not sent)))
+      (clatter-test-cleanup))))
+
+(ert-deftest clatter-notify-notice-via-dispatch ()
+  "A dispatched server NOTICE line fires its notification when opted in."
+  (let ((conn (clatter-test-make-connection "testnet" "trev"))
+        (clatter-notify-enabled t)
+        (clatter-notify-on-notice t)
+        (clatter-notify-cooldown 0)
+        (clatter-notify--last-times (make-hash-table :test 'equal))
+        sent)
+    (let ((notify-handler #'clatter-notify--on-notice))
+      (add-hook 'clatter-notice-hook notify-handler)
+      (unwind-protect
+          (cl-letf (((symbol-function 'clatter-notify--send)
+                     (lambda (title body &optional _buffer)
+                       (push (cons title body) sent))))
+            (clatter-dispatch-message
+             conn (clatter-test-parse ":server NOTICE trev :maintenance at 3am"))
+            (should (equal (nreverse sent)
+                           '(("NOTICE on testnet" . "maintenance at 3am")))))
+        (remove-hook 'clatter-notice-hook notify-handler)
+        (clatter-test-cleanup)))))
+
 (provide 'test-notify)
 
 ;;; test-notify.el ends here
