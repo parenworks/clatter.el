@@ -2506,8 +2506,8 @@ as a command; the remaining lines are sent as messages. If the input
 contains multiple lines and exceeds `clatter-paste-flood-threshold',
 prompt before sending."
   (interactive)
-  (let ((input (string-trim (or (clatter--get-input) ""))))
-    (when (> (length input) 0)
+  (let ((input (string-trim-right (or (clatter--get-input) ""))))
+    (unless (string-blank-p input)
       (clatter-input-ring-add input)
       (let* ((lines (split-string input "\n"))
              (nlines (length lines))
@@ -2589,8 +2589,8 @@ when TEXT has no line breaks."
       (clatter-ui--send-multiline conn target text (current-buffer)))
      (t
       (dolist (line (split-string text "\n"))
-        (let ((trimmed (string-trim line)))
-          (when (> (length trimmed) 0)
+        (let ((trimmed (string-trim-right line)))
+          (unless (string-blank-p trimmed)
             (clatter--send-message trimmed))))))))
 
 (defun clatter--handle-command (input)

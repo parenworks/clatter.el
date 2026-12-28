@@ -89,10 +89,11 @@ instead of the server buffer.  See `clatter-ui--on-numeric'."
 ;; --- Commands ---
 
 (defun clatter-cmd-say (args)
-  "Send ARGS to the current buffer as a message."
-  (let ((trimmed (string-trim args)))
-    (when (> (length trimmed) 0)
-      (clatter--send-message trimmed))))
+  "Send ARGS to the current buffer as a message.
+Trailing whitespace is dropped; a whitespace-only argument sends nothing."
+  (let ((text (string-trim-right args)))
+    (unless (string-blank-p text)
+      (clatter--send-message text))))
 
 (defun clatter-cmd-join (args)
   "Join a channel; ARGS is \"CHANNEL [KEY]\"."
@@ -921,7 +922,7 @@ Usage: /searchhere QUERY."
   "Reply to the selected message with ARGS as the text.
 Usage: /reply TEXT.
 Uses the IRCv3 +reply tag to thread the response."
-  (let* ((text (string-trim args))
+  (let* ((text (string-trim-right args))
          (msgid (and mouse-secondary-overlay
                      (eq (current-buffer) (overlay-buffer mouse-secondary-overlay))
                      (get-text-property (overlay-start mouse-secondary-overlay) 'clatter-msgid)))
@@ -929,7 +930,7 @@ Uses the IRCv3 +reply tag to thread the response."
          (target clatter--target)
          (conn (clatter--current-conn)))
     (cond
-     ((string-empty-p text)
+     ((string-blank-p text)
       (message "Usage: /reply <message>"))
      ((null msgid)
       (message "No message to reply to (select a message using the secondary selection i.e. M-<mouse-1>)"))

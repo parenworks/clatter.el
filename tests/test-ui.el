@@ -132,6 +132,40 @@
         (delete-overlay mouse-secondary-overlay))
       (remhash "testnet" clatter-connections))))
 
+(ert-deftest clatter-cmd-reply-preserves-leading-whitespace ()
+  "/reply keeps leading spaces in the text, trimming only the tail."
+  (let ((conn (clatter-test-make-connection "testnet" "me")))
+    (unwind-protect
+        (with-temp-buffer
+          (clatter-mode)
+          (setq-local clatter--network "testnet"
+                      clatter--target "#test")
+          (let ((mouse-secondary-overlay (make-overlay (point) (point))))
+            (insert (propertize "hi" 'clatter-msgid "msg-9"))
+            (setf (overlay-start mouse-secondary-overlay) (point-min)
+                  (overlay-end mouse-secondary-overlay) (point-max))
+            (clatter-test-with-mock-send
+            (clatter-cmd-reply "  answer  ")
+            (should (equal (clatter-test-last-sent)
+              "@+reply=msg-9 PRIVMSG #test :  answer"))))
+          (delete-overlay mouse-secondary-overlay))
+      (remhash (clatter-connection-network-id conn)
+               clatter-connections))))
+
+(ert-deftest clatter-cmd-reply-whitespace-only-shows-usage ()
+  "/reply with only whitespace shows usage and sends nothing."
+  (let ((conn (clatter-test-make-connection "testnet" "me")))
+    (unwind-protect
+        (with-temp-buffer
+          (clatter-mode)
+          (setq-local clatter--network "testnet"
+                      clatter--target "#test")
+          (clatter-test-with-mock-send
+           (clatter-cmd-reply "   ")
+           (should (null clatter-test--sent-lines))))
+      (remhash (clatter-connection-network-id conn)
+               clatter-connections))))
+
 (ert-deftest clatter-tab-and-backtab-preserve-input-behavior ()
   "TAB completes and BACKTAB stays undefined while point is in input."
   (dolist (order '(oldest-first newest-first))
