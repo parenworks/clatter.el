@@ -25,7 +25,8 @@ Each entry is (MASK WHO WHEN) where WHO is the nick, nickmask, or server
 name that set the ban (or nil), and WHEN is a unix timestamp or 0.")
 
 (defvar clatter-banlist--conn nil
-  "Connection associated with the current ban list request.")
+  "Connection associated with the current ban list request.
+Nil when no request is pending.")
 
 (defvar clatter-banlist--channel nil
   "Channel associated with the current ban list request.")
@@ -49,19 +50,34 @@ name that set the ban (or nil), and WHEN is a unix timestamp or 0.")
 
 ;; --- Accumulation (called from handlers) ---
 
+(defun clatter-banlist--pending-p (conn channel)
+  "Return non-nil when a ban list request for CHANNEL on CONN is pending.
+Channel names are compared using the server's CASEMAPPING."
+  (and conn channel clatter-banlist--channel
+       (eq conn clatter-banlist--conn)
+       (let ((isupport (clatter-connection-isupport conn)))
+         (clatter-nick-equal-p channel clatter-banlist--channel
+                               (and isupport (gethash "CASEMAPPING" isupport))))))
+
 (defun clatter-banlist--on-ban (conn channel mask &optional who when)
   "Accumulate ban MASK set by WHO at WHEN (unix time or nil) on CHANNEL for CONN.
 WHO and WHEN come from the optional <who> and <set-ts> fields of
-RPL_BANLIST (367)."
-  (when (and (eq conn clatter-banlist--conn)
-             (string-equal channel clatter-banlist--channel))
-    (push (list mask who (or when 0)) clatter-banlist--entries)))
+RPL_BANLIST (367).  Return non-nil if the reply belongs to a pending
+request."
+  (when (clatter-banlist--pending-p conn channel)
+    (push (list mask who (or when 0)) clatter-banlist--entries)
+    t))
 
 (defun clatter-banlist--on-end (conn channel)
-  "Ban list complete for CHANNEL on CONN - display results."
-  (when (and (eq conn clatter-banlist--conn)
-             (string-equal channel clatter-banlist--channel))
-    (clatter-banlist--display)))
+  "Ban list complete for CHANNEL on CONN - display results.
+Return non-nil if the reply belongs to a pending request, which is then
+finished."
+  (when (clatter-banlist--pending-p conn channel)
+    ;; Prefer the server's spelling so one channel maps to one buffer.
+    (setq clatter-banlist--channel channel)
+    (clatter-banlist--display)
+    (setq clatter-banlist--conn nil)
+    t))
 
 ;; --- Display ---
 
@@ -167,6 +183,8 @@ RPL_BANLIST (367)."
                                      (current-buffer))))
     (when (and conn channel) ;; When the current buffer is the ban list
       (setq clatter-banlist--entries nil) ;; Reset accumulator
+      (setq clatter-banlist--conn conn)
+      (setq clatter-banlist--channel channel)
       (setq clatter-banlist--filter (or clatter-banlist--local-filter ""))
       (clatter-send conn (format "MODE %s +b" channel))
       (message "Refreshing ban list..."))))

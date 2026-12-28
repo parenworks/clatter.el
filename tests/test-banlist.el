@@ -138,6 +138,80 @@
             (should (string= (caar tabulated-list-entries) "*bad@host"))))
       (clatter-test-banlist--cleanup))))
 
+;; --- Request lifecycle ---
+
+(defun clatter-test-banlist--reply (conn channel &rest masks)
+  "Dispatch a complete ban list reply for CHANNEL on CONN listing MASKS."
+  (dolist (mask masks)
+    (clatter-dispatch-message
+     conn (clatter-test-parse
+           (format ":server 367 testnick %s %s op 1700000000" channel mask))))
+  (clatter-dispatch-message
+   conn (clatter-test-parse (format ":server 368 testnick %s :End" channel))))
+
+(defun clatter-test-banlist--rows (channel)
+  "Return the number of rows in the ban list buffer for CHANNEL."
+  (with-current-buffer (format "*clatter-banlist: testnet/%s*" channel)
+    (length tabulated-list-entries)))
+
+(ert-deftest clatter-test-banlist-unrequested-reply-uses-numeric-hook ()
+  "Replies to a plain MODE +b still reach `clatter-numeric-hook'."
+  (clatter-test-banlist--cleanup)
+  (let ((conn (clatter-test-make-connection))
+        numerics)
+    (unwind-protect
+        (let ((clatter-numeric-hook
+               (list (lambda (_conn command _params) (push command numerics)))))
+          (clatter-test-banlist--reply conn "#chan" "*bad@host")
+          (should (equal (nreverse numerics) '("367" "368")))
+          (should-not (get-buffer "*clatter-banlist: testnet/#chan*")))
+      (clatter-test-banlist--cleanup))))
+
+(ert-deftest clatter-test-banlist-finished-request-ignores-later-replies ()
+  "A plain MODE +b after /banlist neither duplicates rows nor is swallowed."
+  (clatter-test-banlist--cleanup)
+  (let ((conn (clatter-test-make-connection))
+        numerics)
+    (unwind-protect
+        (let ((clatter-numeric-hook
+               (list (lambda (_conn command _params) (push command numerics)))))
+          (clatter-test-with-mock-send
+           (clatter-banlist-request conn "#chan"))
+          (clatter-test-banlist--reply conn "#chan" "*bad@host")
+          (should-not numerics)
+          (clatter-test-banlist--reply conn "#chan" "*bad@host")
+          (should (equal (nreverse numerics) '("367" "368")))
+          (should (= (clatter-test-banlist--rows "#chan") 1)))
+      (clatter-test-banlist--cleanup))))
+
+(ert-deftest clatter-test-banlist-refresh-older-buffer ()
+  "Refreshing a ban list works after another channel's list was opened."
+  (clatter-test-banlist--cleanup)
+  (let ((conn (clatter-test-make-connection)))
+    (unwind-protect
+        (clatter-test-with-mock-send
+         (dolist (channel '("#one" "#two"))
+           (clatter-banlist-request conn channel)
+           (clatter-test-banlist--reply conn channel "*a@host"))
+         (with-current-buffer "*clatter-banlist: testnet/#one*"
+           (clatter-banlist-refresh))
+         (should (equal (clatter-test-last-sent) "MODE #one +b"))
+         (clatter-test-banlist--reply conn "#one" "*a@host" "*b@host")
+         (should (= (clatter-test-banlist--rows "#one") 2))
+         (should (= (clatter-test-banlist--rows "#two") 1)))
+      (clatter-test-banlist--cleanup))))
+
+(ert-deftest clatter-test-banlist-channel-case-insensitive ()
+  "A reply spelling the channel differently still completes the request."
+  (clatter-test-banlist--cleanup)
+  (let ((conn (clatter-test-make-connection)))
+    (unwind-protect
+        (clatter-test-with-mock-send
+         (clatter-banlist-request conn "#Emacs")
+         (clatter-test-banlist--reply conn "#emacs" "*bad@host")
+         (should (= (clatter-test-banlist--rows "#emacs") 1)))
+      (clatter-test-banlist--cleanup))))
+
 ;; --- Unban ---
 
 (ert-deftest clatter-test-banlist-unban-sends-mode ()

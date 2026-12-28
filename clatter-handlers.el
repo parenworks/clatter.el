@@ -810,15 +810,17 @@ unless DISCARD omits its construction."
 
       ;; --- BANLIST numerics ---
       ("367"  ; RPL_BANLIST
-       (clatter-banlist--on-ban
-        conn
-        (nth 1 params)
-        (nth 2 params)
-        (nth 3 params)
-        (when (nth 4 params)
-          (string-to-number (nth 4 params)))))
+       (unless (clatter-banlist--on-ban
+                conn
+                (nth 1 params)
+                (nth 2 params)
+                (nth 3 params)
+                (when (nth 4 params)
+                  (string-to-number (nth 4 params))))
+         (run-hook-with-args 'clatter-numeric-hook conn command params)))
       ("368"  ; RPL_ENDOFBANLIST
-       (clatter-banlist--on-end conn (nth 1 params)))
+       (unless (clatter-banlist--on-end conn (nth 1 params))
+         (run-hook-with-args 'clatter-numeric-hook conn command params)))
 
       ;; --- TOPIC numerics ---
       ("332"  ; RPL_TOPIC
