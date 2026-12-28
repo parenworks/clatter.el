@@ -2665,11 +2665,23 @@ Outside the input area this is `kill-word'."
      line))
   line)
 
+(defun clatter--header-line-identity ()
+  "Format the network/target identity for the current Clatter buffer."
+  (let* ((target (or clatter--target ""))
+         (hide (and (not (string-empty-p target))
+                    (not (equal target "*server*"))
+                    (pcase clatter-header-line-network
+                      ('always nil)
+                      ('never t)
+                      ('auto (= 1 (length clatter-networks)))))))
+    (if hide
+        (format "[%s]" target)
+      (format "[%s/%s]" clatter--network target))))
+
 (defun clatter--header-line-string ()
   "Generate header-line channel context for the current Clatter buffer."
   (when clatter--network
-    (let* ((target (or clatter--target ""))
-           (base (format "[%s/%s]" clatter--network target))
+    (let* ((base (clatter--header-line-identity))
            (modes (and clatter--channel-modes
                        (not (string-empty-p clatter--channel-modes))
                        clatter--channel-modes))
@@ -2696,7 +2708,7 @@ Fall back to the network and target when the buffer has no topic."
     (clatter--header-line-inject-tooltip
      (if (and clatter--topic (not (string-empty-p clatter--topic)))
          clatter--topic
-       (format "[%s/%s]" clatter--network (or clatter--target ""))))))
+       (clatter--header-line-identity)))))
 
 (defun clatter--effective-header-line-preset ()
   "Return the configured header-line preset."

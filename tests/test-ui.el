@@ -2752,11 +2752,13 @@ system messages."
       (clatter-ui-setup-buffer (current-buffer))
       (should (equal header-line-format
                      '(:eval (clatter--header-line-string))))
-      (let ((rendered (clatter--header-line-string)))
-        (should (string-match-p "\\[testnet/#emacs\\]" rendered))
-        (should (string-match-p "\\+nt" rendered))
-        (should (string-match-p "2 nicks" rendered))
-        (should (string-match-p "not truncated in the header line" rendered))))))
+      (let* ((rendered (clatter--header-line-string))
+             (tooltip (get-text-property 0 'help-echo rendered)))
+        (should (equal rendered
+                       "[testnet/#emacs] +nt 2 nicks - A deliberately long topic that is not truncated in the header line"))
+        (should (string-match-p (regexp-quote "[testnet/#emacs]") tooltip))
+        (should (string-match-p (regexp-quote "+nt 2 nicks") tooltip))
+        (should (string-match-p "truncated" tooltip))))))
 
 (ert-deftest clatter-test-header-line-topic-preset-deduplicates-topic ()
   "The topic preset moves only the topic out of the mode-line."
@@ -2794,6 +2796,43 @@ system messages."
         (should-not (string-match-p "testnet/#emacs" mode-line))
         (should-not (string-match-p "1" mode-line))
         (should-not (string-match-p "A full topic" mode-line))))))
+
+(ert-deftest clatter-test-header-line-network-identity ()
+  "Header identity applies network visibility while preserving server headers."
+  (let ((one '(("libera" :server "a" :nick "me")))
+        (two '(("libera" :server "a" :nick "me")
+               ("oftc" :server "b" :nick "me"))))
+    (dolist (case (list
+                   (list "zero networks" nil 'auto "#emacs"
+                         "[saved-alias/#emacs]")
+                   (list "one network" one 'auto "#emacs" "[#emacs]")
+                   (list "one query" one 'auto "alice" "[alice]")
+                   (list "always one network" one 'always "#emacs"
+                         "[saved-alias/#emacs]")
+                   (list "two networks" two 'auto "#emacs"
+                         "[saved-alias/#emacs]")
+                   (list "never" two 'never "#emacs" "[#emacs]")
+                   (list "server auto" one 'auto "*server*"
+                         "[saved-alias/*server*]")
+                   (list "server never" two 'never "*server*"
+                         "[saved-alias/*server*]")
+                   (list "empty target" one 'auto "" "[saved-alias/]")))
+      (pcase-let ((`(,name ,networks ,setting ,target ,expected) case))
+        (ignore name)
+        (dolist (preset '(topic context))
+          (let ((clatter-networks networks)
+                (clatter-header-line-network setting)
+                (clatter-header-line-preset preset))
+            (with-temp-buffer
+              (clatter-mode)
+              (setq-local clatter--network "saved-alias")
+              (setq-local clatter--target target)
+              (clatter-ui-setup-buffer (current-buffer))
+              (should (equal (if (eq preset 'context)
+                                 (clatter--header-line-string)
+                               (clatter--header-line-topic-string))
+                             expected)))))))))
+
 ;; --- Read state ---
 
 (ert-deftest clatter-test-read-state-clear-persists-and-restores ()

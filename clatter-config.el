@@ -531,6 +531,23 @@ existing buffers."
                  (const :tag "Between input and messages" input-separator))
   :group 'clatter)
 
+(defcustom clatter-header-line-network 'auto
+  "Whether the header line includes the network in a target prefix.
+When `always', the network and slash are shown for every channel or
+query target.  When `auto', they are hidden when `clatter-networks'
+contains exactly one entry; zero or multiple entries retain the
+network.  When `never', they are hidden for every channel or query
+target regardless of how many networks are configured.  Server-only
+headers are unchanged and always keep their network prefix, such as
+[network/*server*] or [network/].
+
+This option affects only the header-line presets; mode lines and buffer
+names are unchanged."
+  :type '(choice (const :tag "Always show network" always)
+                 (const :tag "Hide for a single network" auto)
+                 (const :tag "Never show network" never))
+  :group 'clatter)
+
 (defcustom clatter-header-line-preset nil
   "Preset that moves channel context into the header line.
 When nil, Clatter leaves the header line disabled and preserves the normal
