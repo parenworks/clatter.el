@@ -213,6 +213,89 @@
             (remove-hook 'clatter-privmsg-hook notify-handler)))
       (clatter-test-cleanup))))
 
+(ert-deftest clatter-notify-wallops-disabled-by-nil ()
+  "WALLOPS notifications are on by default; nil suppresses them."
+  (let ((conn (clatter-test-make-connection "testnet" "trev"))
+        (clatter-notify-enabled t)
+        (clatter-notify-cooldown 0)
+        (clatter-notify--last-times (make-hash-table :test 'equal))
+        sent)
+    (should (eq (default-value 'clatter-notify-on-wallops) t))
+    (unwind-protect
+        (let ((clatter-notify-on-wallops nil))
+          (cl-letf (((symbol-function 'clatter-notify--send)
+                     (lambda (&rest args) (push args sent))))
+            (clatter-notify--on-wallops conn "hello")
+            (should-not sent)))
+      (clatter-test-cleanup))))
+
+(ert-deftest clatter-notify-wallops-global-and-per-network ()
+  "WALLOPS notifications fire per the global or per-network setting."
+  (let ((conn (clatter-test-make-connection "testnet" "trev"))
+        (other (clatter-test-make-connection "othernet" "trev"))
+        (clatter-notify-enabled t)
+        (clatter-notify-cooldown 0)
+        (clatter-notify--last-times (make-hash-table :test 'equal))
+        calls)
+    (unwind-protect
+        (cl-letf (((symbol-function 'clatter-notify--send)
+                   (lambda (title body &optional _buffer)
+                     (push (cons title body) calls))))
+          (let ((clatter-notify-on-wallops nil))
+            (clatter-notify--on-wallops conn "a"))
+          (let ((clatter-notify-on-wallops '("othernet")))
+            (clatter-notify--on-wallops conn "b"))
+          (let ((clatter-notify-on-wallops '("testnet")))
+            (clatter-notify--on-wallops conn "c")
+            (clatter-notify--on-wallops other "d"))
+          (let ((clatter-notify-on-wallops t))
+            (clatter-notify--on-wallops other "e")))
+        (clatter-test-cleanup))
+    (should (equal (nreverse calls)
+                   '(("WALLOPS on testnet" . "c")
+                     ("WALLOPS on othernet" . "e"))))))
+
+(ert-deftest clatter-notify-wallops-suppressed-for-visible-server-buffer ()
+  "WALLOPS notifications are suppressed when the server buffer is visible."
+  (let ((conn (clatter-test-make-connection "testnet" "trev"))
+        (clatter-notify-enabled t)
+        (clatter-notify-on-wallops t)
+        (clatter-notify-current-buffer nil)
+        (clatter-notify-cooldown 0)
+        (clatter-notify--last-times (make-hash-table :test 'equal))
+        sent)
+    (unwind-protect
+        (let ((server-buf (clatter-get-or-create-buffer "testnet" "*server*" 'server)))
+          (with-current-buffer server-buf
+            (set-window-buffer (selected-window) server-buf))
+          (cl-letf (((symbol-function 'frame-focus-state) (lambda (&rest _) t))
+                    ((symbol-function 'clatter-notify--send)
+                     (lambda (&rest args) (push args sent))))
+            (clatter-notify--on-wallops conn "hello")
+            (should-not sent)))
+      (clatter-test-cleanup))))
+
+(ert-deftest clatter-notify-wallops-via-dispatch ()
+  "A dispatched WALLOPS line fires its notification when opted in."
+  (let ((conn (clatter-test-make-connection "testnet" "trev"))
+        (clatter-notify-enabled t)
+        (clatter-notify-on-wallops t)
+        (clatter-notify-cooldown 0)
+        (clatter-notify--last-times (make-hash-table :test 'equal))
+        sent)
+    (let ((notify-handler #'clatter-notify--on-wallops))
+      (add-hook 'clatter-wallops-hook notify-handler)
+      (unwind-protect
+          (cl-letf (((symbol-function 'clatter-notify--send)
+                     (lambda (title body &optional _buffer)
+                       (push (cons title body) sent))))
+            (clatter-dispatch-message
+             conn (clatter-test-parse ":server WALLOPS :maintenance at 3am"))
+            (should (equal (nreverse sent)
+                           '(("WALLOPS on testnet" . "maintenance at 3am")))))
+        (remove-hook 'clatter-wallops-hook notify-handler)
+        (clatter-test-cleanup)))))
+
 (provide 'test-notify)
 
 ;;; test-notify.el ends here

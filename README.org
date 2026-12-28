@@ -265,6 +265,7 @@ Every optional extra enabled at once, as a starting point to trim down:
 | Non-destructive message suppression                  | =clatter-ui=           | =clatter-suppress-messages=, =/suppress=      |
 | Pals, fools and ignore lists (glob patterns)         | =clatter-pals=         | =clatter-pals=, =clatter-fools=, =/ignore=    |
 | Reply threads and emoji reactions (draft/react)      | =clatter-ui=           | always (=/reply=, =/react=)                   |
+| Server-wide WALLOPS messages in server buffer        | =clatter-ui=           | =clatter-wallops-prefix=, =clatter-notify-on-wallops= |
 | Channel list browser                                 | =clatter-list=         | =/list=                                       |
 | Nick list sidebar                                    | =clatter-nicklist=     | =clatter-nicklist-toggle=                     |
 | All-channels feed; hide visible or listed            | =clatter-feed=         | =clatter-feed-enabled= (off)                  |

@@ -183,6 +183,13 @@ server buffer changing the window layout."
   :type 'boolean
   :group 'clatter)
 
+(defcustom clatter-wallops-prefix "[WALLOPS]"
+  "Prefix prepended to server-wide WALLOPS messages in the server buffer.
+
+If nil, WALLOPS messages are shown without a prefix."
+  :type '(choice (const :tag "No prefix" nil) string)
+  :group 'clatter)
+
 (defcustom clatter-receive-query-display 'bury
   "How to display a buffer for an incoming private message.
 

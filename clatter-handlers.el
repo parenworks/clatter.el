@@ -123,6 +123,10 @@ netid/attributes are delivered here as-is.")
   "Hook for INVITE events.
 Called with (CONN SENDER NICK CHANNEL).")
 
+(defvar clatter-wallops-hook nil
+  "Hook for WALLOPS events.
+Called with (CONN TEXT).")
+
 ;; --- Sent message tracking --
 
 (defvar clatter-sent (make-hash-table :test #'equal)
@@ -582,6 +586,11 @@ unless DISCARD omits its construction."
               (reason (nth 2 params))
               (parsed-prefix (clatter-parse-prefix prefix)))
          (run-hook-with-args 'clatter-kick-hook conn channel parsed-prefix kicked reason)))
+
+      ;; --- WALLOPS ---
+      ("WALLOPS"
+       (when (nth 0 params)
+         (run-hook-with-args 'clatter-wallops-hook conn (nth 0 params))))
 
       ;; --- RENAME (draft/channel-rename) ---
       ("RENAME"

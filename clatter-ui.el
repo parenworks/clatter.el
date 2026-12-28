@@ -74,6 +74,11 @@ timestamp side.")
   "Face for NOTICE messages."
   :group 'clatter)
 
+(defface clatter-wallops
+  '((t :inherit clatter-notice))
+  "Face for server-wide WALLOPS messages."
+  :group 'clatter)
+
 (defface clatter-reaction
   '((t :inherit font-lock-type-face))
   "Face for reactions."
@@ -3245,6 +3250,23 @@ the buffer margin-width variables."
                         '(noise)))
            (downcase sender-nick)))))))
 
+(defun clatter-ui--on-wallops (conn text)
+  "Show server-wide WALLOPS TEXT on CONN."
+  (let* ((network (clatter-connection-network-id conn))
+         (buf (or (clatter-get-server-buffer network)
+                  (clatter-get-or-create-buffer network "*server*" 'server)))
+         (text (clatter-hl-urls-in-string (clatter-format-parse text)))
+         (line (if clatter-wallops-prefix
+                   (concat clatter-wallops-prefix " " text)
+                 text)))
+    (when (buffer-live-p buf)
+      (clatter-ui-setup-buffer-if-needed buf)
+      (add-face-text-property (if clatter-wallops-prefix
+                                  (1+ (length clatter-wallops-prefix))
+                                0)
+                              (length line) 'clatter-wallops nil line)
+      (clatter-insert-system buf line))))
+
 (defun clatter-ui--on-mode (conn target setter modes)
   "Show SETTER applying MODES on TARGET on CONN."
   (let* ((network (clatter-connection-network-id conn))
@@ -3999,6 +4021,7 @@ Requires the server to support the message-tags capability."
   (add-hook 'clatter-topic-hook #'clatter-ui--on-topic)
   (add-hook 'clatter-kick-hook #'clatter-ui--on-kick)
   (add-hook 'clatter-away-hook #'clatter-ui--on-away)
+  (add-hook 'clatter-wallops-hook #'clatter-ui--on-wallops)
   (add-hook 'clatter-irc-mode-hook #'clatter-ui--on-mode)
   (add-hook 'clatter-names-hook #'clatter-ui--on-names)
   (add-hook 'clatter-system-hook #'clatter-ui--on-system)
