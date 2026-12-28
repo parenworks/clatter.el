@@ -19,6 +19,7 @@
 (require 'clatter-connection)
 (require 'clatter-cap)
 (require 'clatter-list)
+(require 'clatter-banlist)
 
 ;; --- Event hooks for UI layer ---
 
@@ -806,6 +807,18 @@ unless DISCARD omits its construction."
          (clatter-list--on-entry conn channel users topic)))
       ("323"  ; RPL_LISTEND
        (clatter-list--on-end conn))
+
+      ;; --- BANLIST numerics ---
+      ("367"  ; RPL_BANLIST
+       (clatter-banlist--on-ban
+        conn
+        (nth 1 params)
+        (nth 2 params)
+        (nth 3 params)
+        (when (nth 4 params)
+          (string-to-number (nth 4 params)))))
+      ("368"  ; RPL_ENDOFBANLIST
+       (clatter-banlist--on-end conn (nth 1 params)))
 
       ;; --- TOPIC numerics ---
       ("332"  ; RPL_TOPIC
