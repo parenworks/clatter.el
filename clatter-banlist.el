@@ -85,7 +85,7 @@ finished."
   "Return a display string for the WHEN timestamp of ENTRY."
   (let ((when (nth 2 entry)))
     (if (> when 0)
-        (format-time-string "%Y-%m-%d %H:%M" when)
+        (format-time-string "%Y-%m-%d %H:%M:%S" when)
       "-")))
 
 (defun clatter-banlist--format-who (entry)
