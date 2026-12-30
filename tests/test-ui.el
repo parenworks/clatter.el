@@ -3343,6 +3343,30 @@ last ran a query command."
           (should (eq (car (car inserted))
                       (clatter-get-server-buffer "testnet"))))))))
 
+(ert-deftest clatter-test-away-numeric-forces-mode-line-update ()
+  "Away state numerics force a mode-line update.
+
+This makes the away indicator appear without waiting for an unrelated redraw."
+  (clatter-test-with-ui-connection conn
+    (let (forced)
+      (let ((chan (clatter-get-or-create-buffer "testnet" "#test" 'channel)))
+        (clatter-ui-setup-buffer chan)
+        (setf (clatter-connection-away-p conn) t)
+        (cl-letf (((symbol-function 'force-mode-line-update)
+                   (lambda (&optional _all) (setq forced t))))
+          (clatter-ui--on-numeric conn "306" '("testnick")))
+        (should forced)
+        (with-current-buffer chan
+          (should (string-match-p "testnick@" (clatter--mode-line-string))))
+        (setf (clatter-connection-away-p conn) nil)
+        (cl-letf (((symbol-function 'force-mode-line-update)
+                   (lambda (&optional _all) (setq forced t))))
+          (clatter-ui--on-numeric conn "305" '("testnick")))
+        (should forced)
+        (with-current-buffer chan
+          (should-not (string-match-p "testnick@"
+                                      (clatter--mode-line-string))))))))
+
 ;; --- Notifications and read state ---
 
 (ert-deftest clatter-test-read-state-suppresses-read-notification ()

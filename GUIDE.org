@@ -832,7 +832,7 @@ legitimate second client.
 | =clatter-buffer-name-style=          | ='full=         | =full=, =network= or =channel= buffer naming                     |
 | =clatter-header-line-preset=         | =nil=           | =topic= or =context= moves channel info to the header line       |
 | =clatter-header-line-network=        | ='auto=         | Target prefix: =always=, =auto=, or =never=                     |
-| =clatter-prompt-format=              | ="%t> "=        | =%t= target, =%n= nick, =%N= network; or a function              |
+| =clatter-prompt-format=              | ="%t> "=        | =%t= target, =%n= nick, =%N= network, =%a= away; or a function   |
 | =clatter-prompt-alignment=           | =nil=           | =right= aligns the prompt with the nick column                   |
 | =clatter-away-indicator=             | ="@"=           | Marker appended to your nick while away                          |
 | =clatter-bot-label=                  | ="[bot]"=       | Label on messages from nicks with bot mode                       |

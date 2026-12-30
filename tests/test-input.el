@@ -319,6 +319,61 @@ Within BODY, `buffer' and `window' name the temporary buffer and its window."
           (kill-buffer target-buffer)))
       (remhash (clatter-connection-network-id conn) clatter-connections))))
 
+(ert-deftest clatter-prompt-away-numeric-refreshes-prompts-network-wide ()
+  "Away state changes refresh %a prompts in every buffer on the network.
+The process filter may run in any buffer, so the refresh must not rely
+on `current-buffer'."
+  (let ((conn (clatter-test-make-connection "testnet" "alice"))
+        (foreign-conn (clatter-test-make-connection "othernet" "bob"))
+        away-buffer
+        other-buffer
+        foreign-buffer)
+    (unwind-protect
+        (progn
+          (setq away-buffer (clatter-get-or-create-buffer "testnet" "#away" 'channel))
+          (clatter--setup-prompt away-buffer)
+          (setq other-buffer (clatter-get-or-create-buffer "testnet" "#other" 'channel))
+          (clatter--setup-prompt other-buffer)
+          (setq foreign-buffer (clatter-get-or-create-buffer "othernet" "#foreign" 'channel))
+          (let ((clatter-prompt-format "%n:%a> "))
+            (with-current-buffer away-buffer (clatter--refresh-prompt))
+            (with-current-buffer other-buffer (clatter--refresh-prompt))
+            (with-current-buffer away-buffer
+              (should (string-suffix-p "alice:> "
+                                       (clatter-input-test--prompt))))
+            (setf (clatter-connection-away-p conn) t)
+            (with-current-buffer foreign-buffer
+              (clatter-ui--on-numeric conn "306" '("alice")))
+            (with-current-buffer away-buffer
+              (should (string-suffix-p "alice:@> "
+                                       (clatter-input-test--prompt))))
+            (with-current-buffer other-buffer
+              (should (string-suffix-p "alice:@> "
+                                       (clatter-input-test--prompt))))
+            (setf (clatter-connection-away-p conn) nil)
+            (with-current-buffer foreign-buffer
+              (clatter-ui--on-numeric conn "305" '("alice")))
+            (with-current-buffer away-buffer
+              (should (string-suffix-p "alice:> "
+                                       (clatter-input-test--prompt))))
+            (with-current-buffer other-buffer
+              (should (string-suffix-p "alice:> "
+                                       (clatter-input-test--prompt))))))
+      (when away-buffer
+        (clatter-remove-buffer "testnet" "#away")
+        (when (buffer-live-p away-buffer)
+          (kill-buffer away-buffer)))
+      (when other-buffer
+        (clatter-remove-buffer "testnet" "#other")
+        (when (buffer-live-p other-buffer)
+          (kill-buffer other-buffer)))
+      (when foreign-buffer
+        (clatter-remove-buffer "othernet" "#foreign")
+        (when (buffer-live-p foreign-buffer)
+          (kill-buffer foreign-buffer)))
+      (remhash (clatter-connection-network-id conn) clatter-connections)
+      (remhash (clatter-connection-network-id foreign-conn) clatter-connections))))
+
 (ert-deftest clatter-prompt-default-preserves-historical-layout ()
   "The default prompt layout remains unpadded."
   (let ((clatter-message-order 'oldest-first)
