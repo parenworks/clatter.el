@@ -15,6 +15,7 @@
 (require 'cl-lib)
 (require 'clatter-config)
 (require 'clatter-connection)
+(require 'clatter-hl-nicks)
 (require 'clatter-protocol)
 (require 'clatter-model)
 (require 'clatter-pals)
@@ -352,19 +353,12 @@ behind by buffer truncation."
                              sender-nick target)))
            (buf (unless (clatter-fool-p sender-nick network)
                   (clatter-get-buffer network buf-target)))
-           (pos 0)
-           requests)
+           (requests nil))
       (when buf
-        (while (string-match
-                ;; ponytail: (string 34) = double-quote, kept out of the
-                ;; string literal so melpazoid's shlex header parser copes.
-                (concat "https?://[^ \n\r\t<>'" (string 34) "]+")
-                text pos)
-          (let ((url (match-string 0 text)))
-            (setq pos (match-end 0))
-            (when (and (clatter-url-preview--should-fetch-p url)
-                       (not (member url requests)))
-              (push url requests))))
+        (dolist (url (clatter-hl-find-urls text))
+          (when (and (clatter-url-preview--should-fetch-p url)
+                     (not (member url requests)))
+            (push url requests))))
         ;; Build exactly one tail per source message.  In particular, do not
         ;; make a fresh marker for each cache hit: nil-insertion markers at
         ;; the same position otherwise reverse source URL order.
@@ -378,7 +372,7 @@ behind by buffer truncation."
                     (unwind-protect
                         (clatter-url-preview--insert cached buf anchor)
                       (clatter-url-preview--release-anchor anchor))
-                  (clatter-url-preview--fetch url buf anchor))))))))))
+                  (clatter-url-preview--fetch url buf anchor)))))))))
 
 ;; --- Init/Teardown ---
 

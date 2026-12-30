@@ -23,6 +23,51 @@
       (should (equal (button-get button 'clatter-url)
                      "https://example.com/a")))))
 
+(ert-deftest clatter-hl-urls-trim-trailing-sentence-punctuation ()
+  "Trailing sentence punctuation is not part of the button URL."
+  (dolist (case '(("see https://example.com." . "https://example.com")
+                 ("is it https://a.b/c? yes" . "https://a.b/c")
+                 ("go https://a.b/c..." . "https://a.b/c")
+                 ("https://a.b/c:3: its late" . "https://a.b/c:3")
+                 ("(https://example.com)" . "https://example.com")))
+    (with-temp-buffer
+      (insert (clatter-hl-urls-in-string (car case)))
+      (let ((button (next-button (point-min) t)))
+        (should button)
+        (should (equal (button-get button 'clatter-url) (cdr case)))))))
+
+(ert-deftest clatter-hl-urls-keep-balanced-brackets ()
+  "Closing brackets matched inside the URL are preserved."
+  (dolist (case '(("https://a.b/c(d)" . "https://a.b/c(d)")
+                 ("https://a.b/c[d]" . "https://a.b/c[d]")
+                 ("https://a.b/c(d)(e)" . "https://a.b/c(d)(e)")
+                 ("(https://a.b/c(d))" . "https://a.b/c(d)")))
+    (with-temp-buffer
+      (insert (clatter-hl-urls-in-string (car case)))
+      (let ((button (next-button (point-min) t)))
+        (should button)
+        (should (equal (button-get button 'clatter-url) (cdr case)))))))
+
+(ert-deftest clatter-hl-urls-stop-at-non-ascii-text ()
+  "Adjacent non-ASCII text is not included in the button URL."
+  (with-temp-buffer
+    (insert (clatter-hl-urls-in-string "看https://a.b/c的链接"))
+    (let ((button (next-button (point-min) t)))
+      (should button)
+      (should (equal (button-get button 'clatter-url) "https://a.b/c")))))
+
+(ert-deftest clatter-hl-scheme-without-host-is-not-a-button ()
+  "A scheme with no host is not buttonized."
+  (with-temp-buffer
+    (insert (clatter-hl-urls-in-string "broken https://. end"))
+    (should-not (next-button (point-min) t))))
+
+(ert-deftest clatter-hl-find-urls-returns-trimmed-urls ()
+  "Lists URLs in a string with trailing punctuation trimmed."
+  (should (equal (clatter-hl-find-urls
+                  "a https://x.io/p. and (https://y.io/z) here")
+                 '("https://x.io/p" "https://y.io/z"))))
+
 (ert-deftest clatter-hl-elisp-symbols-are-help-buttons ()
   "Doc-quoted Elisp symbols produce standard help buttons."
   (dolist (case '(("`clatter-hl-nicks-enabled'" . "clatter-hl-nicks-enabled")

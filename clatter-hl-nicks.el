@@ -286,22 +286,69 @@ Returns `clatter-my-nick' for our own nick, otherwise a named
             (setq pos end))))
       (concat result (substring text pos)))))
 
-(defvar clatter-url-regexp
-  "https?://[^ \t\n\r<>\"']+"
-  "Regexp matching URLs in IRC messages.")
+(defconst clatter-url-regexp
+  "https?://[]A-Za-z0-9._~:/?#@!$&*+,;=%[()-]+"
+  "Regexp matching URLs in IRC messages.
+The character class is an allowlist of RFC 3986 URL characters, so
+adjacent CJK text and control characters do not become part of the
+match. Quotes are excluded so URLs inside quoted text are not
+swallowed.")
+
+(defun clatter-hl--trim-url-end (text start end)
+  "Trim trailing sentence punctuation from URL TEXT[START..END).
+A trailing `)' or `]' is removed only when it is not matched by an
+opening bracket inside the URL, so legitimate bracketed paths are
+preserved."
+  (while (and (< start end)
+              (let ((ch (aref text (1- end))))
+                (cond
+                 ((memq ch '(?\. ?\, ?\; ?\: ?\! ?\?)) t)
+                 ((memq ch '(?\) ?\]))
+                  (let ((opener (if (eq ch ?\)) ?\( ?\[))
+                        (opens 0) (closes 0) (i start))
+                    (while (< i end)
+                      (let ((c (aref text i)))
+                        (when (eq c opener) (cl-incf opens))
+                        (when (eq c ch) (cl-incf closes))
+                        (cl-incf i)))
+                    (> closes opens)))
+                 (t nil))))
+    (cl-decf end))
+  end)
+
+(defun clatter-hl--scan-urls (text)
+  "Return a list of (START . END) URL regions in TEXT.
+Trailing sentence punctuation is trimmed, and a scheme-only match
+with no host is not reported."
+  (let ((pos 0)
+        (regions))
+    (while (string-match clatter-url-regexp text pos)
+      (let* ((start (match-beginning 0))
+             (end (clatter-hl--trim-url-end text start (match-end 0))))
+        (when (> (- end start) (length "https://"))
+          (push (cons start end) regions))
+        (setq pos (match-end 0))))
+    (nreverse regions)))
+
+(defun clatter-hl-find-urls (text)
+  "Return the URLs found in TEXT as a list of plain strings.
+Trailing sentence punctuation is not part of the returned URLs."
+  (mapcar (lambda (region)
+            (substring text (car region) (cdr region)))
+          (clatter-hl--scan-urls text)))
 
 (defun clatter-hl-urls-in-string (text)
   "Highlight URLs in TEXT as standard Emacs buttons."
-  (let ((pos 0)
-        (result ""))
-    (while (string-match clatter-url-regexp text pos)
-      (let ((start (match-beginning 0))
-            (end (match-end 0))
-            (url (match-string 0 text)))
-        (setq result (concat result (substring text pos start)))
+  (let ((result "")
+        (pos 0))
+    (dolist (region (clatter-hl--scan-urls text))
+      (let* ((start (car region))
+             (end (cdr region))
+             (url (substring text start end)))
         (setq result
               (concat
                result
+               (substring text pos start)
                (propertize url
                            'button '(t)
                            'category 'default-button
@@ -312,7 +359,7 @@ Returns `clatter-my-nick' for our own nick, otherwise a named
                            'action (lambda (button)
                                      (browse-url
                                       (button-get button 'clatter-url))))))
-        (setq pos end)))
+      (setq pos end)))
     (concat result (substring text pos))))
 
 (defvar clatter-hl-url-keymap
