@@ -215,12 +215,6 @@ bottom while a short history still fills the window."
 (defvar-local clatter--prompt-marker nil
   "Marker for the start of the input prompt.")
 
-(defvar-local clatter--input-marker nil
-  "Marker for the start of user input (after prompt text).")
-
-(defvar-local clatter--messages-marker nil
-  "Marker for the start of the message area (below the input line).")
-
 (defvar-local clatter--input-padding-end nil
   "Marker after protected oldest-first padding and before message history.")
 
@@ -665,7 +659,7 @@ means now."
         positions)
     (save-excursion
       (goto-char (point-min))
-      (while (< (point) (point-max))
+      (while (not (eobp))
         (when (get-text-property (point) 'clatter-nick-column)
           (push (point) positions))
         (forward-line 1)))
@@ -1072,7 +1066,7 @@ the user runs a command in the buffer.  Message insertion happens from
 process filters and timers, so in background buffers the records
 accumulate without bound (hundreds of MB over hours on busy channels).
 Only changes touching the input area can ever produce a spell check
-(see `clatter--flyspell-predicate'); everything else is dead weight."
+\(see `clatter--flyspell-predicate'); everything else is dead weight."
   (when (and (bound-and-true-p flyspell-mode)
              (boundp 'flyspell-changes)
              flyspell-changes
@@ -1321,9 +1315,11 @@ SERVER-TIME overrides the current time for the timestamp."
   (clatter-insert-generic 'notice buffer sender text conn server-time invisible))
 
 (defun clatter-ui--record-pending-self-echo (buffer target sender text msg-type nonce &optional label)
-  "Record tentative outgoing message metadata for later reconciliation.
-LABEL is the labeled-response label of the outgoing message, when one was
-sent; the server echo carries it back for exact reconciliation."
+  "Record tentative outgoing metadata in BUFFER for later reconciliation.
+TEXT (of type MSG-TYPE) is from SENDER to TARGET; NONCE identifies the
+tentative line.  LABEL is the labeled-response label of the outgoing
+message, when one was sent; the server echo carries it back for exact
+reconciliation."
   (with-current-buffer buffer
     (when (text-property-any (point-min) (point-max)
                              'clatter-self-echo-nonce nonce)
@@ -1369,7 +1365,7 @@ reconciliation.  BUFFER defaults to the current buffer."
         (setq clatter--pending-self-echoes nil)))))
 
 (defun clatter-ui--send-privmsg-1 (conn target text &optional msg-type buffer tags)
-  "Send TEXT to TARGET and render it according to `clatter-self-echo-mode'.
+  "Send TEXT to TARGET via CONN, rendering it per `clatter-self-echo-mode'.
 MSG-TYPE is `privmsg' or `action'; BUFFER receives the local echo.  TAGS, when
 non-nil, are the message tags to be affixed to the message."
   (let* ((msg-type (or msg-type 'privmsg))
@@ -1424,10 +1420,10 @@ non-nil, are the message tags to be affixed to the message."
                                nil)))))))
 
 (defun clatter-ui--send-privmsg (conn target text &optional msg-type buffer tags)
-  "Split and send TEXT to TARGET, rendering sent parts according to
-`clatter-self-echo-mode'. MSG-TYPE is `privmsg' or `action';  BUFFER
-receives the local echo.  TAGS, when non-nil, are the message tags to be
-affixed to the message."
+  "Split TEXT into protocol-safe parts and send each to TARGET via CONN.
+Sent parts render according to `clatter-self-echo-mode'.  MSG-TYPE is
+`privmsg' or `action'; BUFFER receives the local echo.  TAGS, when
+non-nil, are the message tags to be affixed to the message."
   (let* ((command+overhead (concat (clatter-irc-format-tagged-privmsg tags)
                                    ;; Include CTCP ^AACTION ...^A overhead
                                    (when (eq msg-type 'action)
@@ -1478,7 +1474,7 @@ rendered locally once."
       (clatter-insert-privmsg (or buffer (current-buffer)) sender text conn))))
 
 (defun clatter-ui--reconcile-self-echo (buffer sender target text msg-type server-time &optional label)
-  "Reconcile a server echo with its tentative local message in BUFFER.
+  "Reconcile a server echo from SENDER with its tentative local in BUFFER.
 When LABEL (the echo's labeled-response label) is given, the pending record
 carrying the same label wins regardless of text differences; otherwise
 matching falls back to FIFO: target, sender, message type, and equal text,
@@ -1725,7 +1721,7 @@ category is stripped: explicit `/suppress join', mutes, and fools stay."
                      (point) (1+ line-end) 'noise)
                     ;; A divider row opened by this join carries the same
                     ;; categories and hides with it; reveal that too.
-                    (when (and (> (point) (point-min))
+                    (when (and (not (bobp))
                                (save-excursion
                                  (forward-line -1)
                                  (get-text-property (point)
@@ -1976,7 +1972,7 @@ SMART-NICK tags the appended event for retroactive reveal."
                 t))))))))
 
 (defun clatter--record-compact-system-group (buffer group-id invisible)
-  "Record BUFFER's newly inserted compact GROUP-ID."
+  "Record BUFFER's newly inserted compact GROUP-ID, marked INVISIBLE."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
       (let ((start (text-property-any
@@ -2251,8 +2247,7 @@ When BUFFER is nil, use the current buffer."
                            clatter-prompt-format))))
 
 (defun clatter--prompt-format-needs-away-p ()
-  "Return non-nil if `clatter-prompt-format' may depend on the current away
-state."
+  "Return non-nil if `clatter-prompt-format' may depend on the away state."
   (or (functionp clatter-prompt-format)
       (and (stringp clatter-prompt-format)
            (string-match-p "\\(?:^\\|[^%]\\)\\(?:%%\\)*%a"
@@ -2493,10 +2488,6 @@ Echoes a message describing the current input ring position."
 Echoes a message describing the current input ring position."
   (apply #'clatter-echo-history-position "Bottom" func args))
 
-;; Install middleware-like advice functions that echo the history positions.
-(advice-add 'clatter-set-prev-input :around #'clatter-echo-history-position-prev)
-(advice-add 'clatter-set-next-input :around #'clatter-echo-history-position-next)
-
 ;; --- Input handling ---
 
 (defun clatter-send-input ()
@@ -2653,7 +2644,9 @@ end of the input.  Outside the input area this is `backward-kill-word'."
         (let* ((from (point))
                (to (clatter--clamp-to-input
                     (save-excursion
-                      (ignore-errors (backward-word arg))
+                      (condition-case nil
+                          (backward-word arg)
+                        (error nil))
                       (point)))))
           (unless (= from to)
             (kill-region to from)))
@@ -3328,7 +3321,7 @@ server buffer otherwise (e.g. the connect-time MOTD)."
     (clatter--insert-message buf (clatter--divider "End of MOTD") t)))
 
 (defun clatter-ui--on-whois (conn nick data)
-  "Handle WHOIS reply for UI: display NICK info from DATA.
+  "Handle WHOIS reply on CONN: display NICK info from DATA.
 Routes to the buffer that issued /whois when live; the server buffer
 otherwise (the process filter may run in any buffer, so don't rely on
 `current-buffer')."
@@ -3567,7 +3560,7 @@ normal privmsg path, so nick faces, highlighting and read markers apply."
         (clatter-insert-privmsg buf sender text conn time invisible)))))
 
 (defun clatter-ui--on-batch-complete (conn batch-type target messages)
-  "Handle completed batch: render MESSAGES for TARGET on CONN.
+  "Handle completed BATCH-TYPE batch: render MESSAGES for TARGET on CONN.
 Renders a visual separator before and after history playback.
 A page requested by `clatter-chathistory-more' is older than everything
 on screen, so it renders at the buffer's oldest end, in the direction
@@ -3829,8 +3822,7 @@ COMMAND is the numeric reply code, PARAMS its parameters on CONN."
               (buf (clatter-get-server-buffer network)))
          (when buf
            (clatter-insert-system
-            buf (format "[%s] %s" command (string-join (cdr params) " "))))))))
-  ) ;; end of pcase / cl-block clatter-ui--on-numeric
+            buf (format "[%s] %s" command (string-join (cdr params) " ")))))))))
 
 ;; --- Channel preview on hover (eldoc) ---
 
@@ -3927,7 +3919,7 @@ Keys are nick strings, values are timer objects.")
       (clatter--refresh-typing-indicator))))
 
 (defun clatter-ui--on-typing (conn sender target state)
-  "Handle typing indicator from NICK in TARGET with STATE on CONN.
+  "Handle typing indicator from SENDER in TARGET with STATE on CONN.
 STATE is \"active\", \"paused\", or \"done\"."
   (let* ((network (clatter-connection-network-id conn))
          (buf (clatter-get-buffer network target))
@@ -4070,7 +4062,12 @@ Requires the server to support the message-tags capability."
   (define-key clatter-mode-map (kbd "M-DEL") #'clatter-backward-kill-word)
   (define-key clatter-mode-map (kbd "<C-backspace>") #'clatter-backward-kill-word)
   (define-key clatter-mode-map (kbd "M-d") #'clatter-kill-word)
-  (define-key clatter-mode-map [home] #'clatter-bol))
+  (define-key clatter-mode-map [home] #'clatter-bol)
+  ;; Echo the history position on M-p/M-n
+  (advice-add 'clatter-set-prev-input :around
+              #'clatter-echo-history-position-prev)
+  (advice-add 'clatter-set-next-input :around
+              #'clatter-echo-history-position-next))
 
 ;; Auto-init when loaded
 (clatter-ui-init)

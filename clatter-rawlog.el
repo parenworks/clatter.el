@@ -120,7 +120,7 @@ DIRECTION is :in or :out."
 
 (defun clatter-rawlog--insert-parsed (line)
   "Insert parsed structure of raw LINE."
-  (let ((parsed (ignore-errors (clatter-parse-line line))))
+  (let ((parsed (clatter-parse-line line)))
     (when parsed
       (let* ((tags (clatter-message-tags parsed))
              (prefix (clatter-message-prefix parsed))

@@ -148,11 +148,15 @@ CALLBACK is called with (URL) on success, or (nil ERROR) on failure."
                     "-F" (format "file=@%s" temp-file)
                     clatter-paste-service-url))
     ;; The temp file can go once curl has opened it.
-    (run-at-time 5 nil (lambda () (ignore-errors (delete-file temp-file))))
+    (run-at-time 5 nil
+                 (lambda ()
+                   (condition-case _
+                       (delete-file temp-file)
+                     (file-error nil))))
     t))
 
 (defun clatter-paste-offer-choice (nlines target)
-  "Ask what to do with a NLINES-line paste destined for TARGET.
+  "Ask what to do with a paste of NLINES lines destined for TARGET.
 Returns one of `upload', `send' or `cancel'.  Only offers the upload
 option when a paste service is configured."
   (if (clatter-paste-enabled-p)

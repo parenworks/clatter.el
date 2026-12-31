@@ -20,8 +20,6 @@
 ;; History edits isolate Flyspell's dynamically scoped change records.
 (defvar flyspell-changes)
 
-(declare-function image-size "image.c" (spec &optional pixels frame))
-
 ;; --- Configuration ---
 
 (defcustom clatter-image-enable nil
@@ -118,10 +116,16 @@ Uses simple string parsing to avoid `url-generic-parse-url' which can block."
 
 ;; --- Async fetch and display ---
 
+(defun clatter-image--width (image)
+  "Return the width in pixels of IMAGE, or 0 if `image-size' is unavailable."
+  (if (fboundp 'image-size)
+      (or (car (funcall #'image-size image t)) 0)
+    0))
+
 (defun clatter-image--insert (image buffer marker url-str)
   "Insert IMAGE into BUFFER at MARKER, centered horizontally.
 URL-STR is used for the alt-text fallback."
-  (let* ((img-width (or (car (image-size image t)) 0))
+  (let* ((img-width (clatter-image--width image))
          (win (get-buffer-window buffer))
          (win-width (if win
                         (* (window-width win)
@@ -153,7 +157,8 @@ URL-STR is used for the alt-text fallback."
             (clatter--flyspell-update-changes shift)))))))
 
 (defun clatter-image--source-live-p (buffer start end text length)
-  "Return non-nil if START and END still delimit the original source message."
+  "Return non-nil if START and END still delimit the source message.
+Both markers must be in BUFFER."
   (and (buffer-live-p buffer)
        (eq (marker-buffer start) buffer)
        (eq (marker-buffer end) buffer)
@@ -166,7 +171,7 @@ URL-STR is used for the alt-text fallback."
                     (equal (get-text-property beg 'clatter-text) text)))))))
 
 (defun clatter-image--fetch (url buffer insert-marker)
-  "Fetch URL and insert its image only while its source message still exists.
+  "Fetch URL into BUFFER, inserting its image while the source message exists.
 Own INSERT-MARKER, detaching it on completion, startup failure or skip."
   (if (not (and clatter-image-enable
                 (display-graphic-p)

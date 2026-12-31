@@ -181,6 +181,8 @@
 (ert-deftest clatter-test-batch-playback-waits-for-cap-negotiation ()
   "Completed playback waits for CAP negotiation to finish."
   (let ((conn (clatter-test-make-connection))
+        (clatter-cap-complete-hook
+         (list #'clatter--flush-deferred-batches))
         batch-complete
         sent
         registration-sent)
@@ -230,7 +232,9 @@
           (,proc (make-pipe-process :name "clatter-test-batch" :noquery t))
           (clatter-disconnect-hook nil)
           (clatter-privmsg-hook nil)
-          (clatter-batch-complete-hook nil))
+          (clatter-batch-complete-hook nil)
+          (clatter-cap-complete-hook
+           (list #'clatter--flush-deferred-batches)))
      (setf (clatter-connection-process ,conn) ,proc
            (clatter-connection-reconnect-enabled ,conn) nil)
      (process-put ,proc :clatter-network-id "testnet")

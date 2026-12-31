@@ -124,7 +124,7 @@ batch of type `chathistory-targets' listing channels and DM partners that
 have history, each with the timestamp of their latest message.
 
 Both bounds MUST be timestamps; the `*' wildcard is not valid for TARGETS
-(unlike LATEST), and servers reject it with CHATHISTORY/INVALID_PARAMS.
+\(unlike LATEST), and servers reject it with CHATHISTORY/INVALID_PARAMS.
 The newest sentinel bound is sent first so that servers truncating the
 list at LIMIT keep the most recently active targets."
   (when (clatter-chathistory--available-p conn)
@@ -136,7 +136,7 @@ list at LIMIT keep the most recently active targets."
                      clatter-chathistory--oldest-bound n)))))
 
 (defun clatter-chathistory--on-welcome (conn _nick)
-  "On welcome (001), request CHATHISTORY TARGETS to discover missed DMs.
+  "On welcome (001) on CONN, request CHATHISTORY TARGETS to discover missed DMs.
 This is essential when connecting through a bouncer: channels get their
 history fetched on JOIN, but DM buffers are only created on demand.
 Without TARGETS, DMs received while offline are never fetched."
@@ -153,7 +153,7 @@ Servers send either `chathistory-targets' or the draft name
        t))
 
 (defun clatter-chathistory--on-targets-batch (conn batch-type _target messages)
-  "Process a completed chathistory-targets batch.
+  "Process a completed chathistory-targets batch on CONN.
 BATCH-TYPE must name a targets batch; other batches are ignored so that
 ordinary history playback never triggers another round of fetches.
 MESSAGES is a list of plists with :target and :time keys.  For each
@@ -399,7 +399,7 @@ Keep the latest and earliest cursors monotonic for gaps and older pages."
             (setq-local clatter-chathistory--earliest-timestamp server-time)))))))
 
 (defun clatter-chathistory--track-batch-timestamp (conn _batch-type target messages)
-  "Track the newest timestamp in completed history MESSAGES for TARGET.
+  "Track the newest timestamp in completed history MESSAGES for TARGET on CONN.
 Only channel/query batches carry a string TARGET; target-less batches
 such as `soju.im/bouncer-networks' are ignored (they have no buffer to
 track a cursor for)."

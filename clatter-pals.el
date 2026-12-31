@@ -95,7 +95,7 @@ True when SENDER is on the ignore list or the fools list."
       (clatter-fool-p (clatter-prefix-nick sender) network)))
 
 (defun clatter-sender-invisibility (sender &optional network)
-  "Return the invisibility category for messages from SENDER.
+  "Return the invisibility category for messages from SENDER on NETWORK.
 Ignored senders use `muted'.  Fools use `clatter-fool' so their
 visibility can be toggled independently."
   (cond

@@ -141,8 +141,9 @@ your configuration to wire everything up:
   (require \\='clatter)
   (clatter-setup)
 
-This installs the disconnect and Emacs-exit cleanup handlers and enables
-the optional extras that are turned on through their own user options:
+This installs the disconnect and Emacs-exit cleanup handlers, wires
+batch flushing to CAP completion, and enables the optional extras that
+are turned on through their own user options:
 activity tracking, desktop notifications, chathistory, read markers,
 per-buffer logging, URL previews and the feed inbox buffer.  To leave
 a feature off, customize the corresponding option (for example
@@ -154,6 +155,8 @@ Calling it more than once is harmless."
   ;; Cleanup handlers.
   (add-hook 'clatter-disconnect-hook #'clatter--on-disconnect)
   (add-hook 'kill-emacs-hook #'clatter--quit-on-exit)
+  ;; Flush batches that completed while CAP negotiation was in flight.
+  (add-hook 'clatter-cap-complete-hook #'clatter--flush-deferred-batches)
   ;; Suspend/resume detection: re-establish connections promptly after the
   ;; machine wakes, instead of waiting up to `clatter-ping-timeout' seconds
   ;; for the health check to notice a half-open link.

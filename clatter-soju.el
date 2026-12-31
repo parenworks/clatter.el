@@ -99,7 +99,7 @@ Only `NETWORK' notifications are interesting: they carry
 ;; --- Fan-out ---
 
 (defun clatter-soju--child-id (netid attrs)
-  "Return the clatter network-id to use for a child bound to NETID.
+  "Return the clatter network-id for a child bound to NETID, from ATTRS.
 Prefer the network's `name' attribute; fall back to the netid."
   (or (cdr (assoc "name" attrs #'string=)) netid))
 
@@ -182,7 +182,7 @@ cancels any pending reconnect, so re-spawning a dead child is safe."
        networks))))
 
 (defun clatter-soju--on-batch-complete (conn batch-type _target _messages)
-  "Fan out when CONN completes a `soju.im/bouncer-networks' batch."
+  "Fan out when CONN's completed BATCH-TYPE is bouncer-networks."
   (when (string-equal batch-type "soju.im/bouncer-networks")
     (clatter-soju--fan-out conn)))
 

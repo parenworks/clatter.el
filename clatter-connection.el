@@ -307,7 +307,7 @@ This is the main entry point from the process filter into the handler layer."
 ;; --- Process Sentinel (disconnect handling) ---
 
 (defun clatter--classify-disconnect-event (event)
-  "Translate a raw process-sentinel EVENT string into a human-readable cause.
+  "Translate a raw `process-sentinel' EVENT string into a human-readable cause.
 Emacs sentinel events are terse (\"connection broken by remote peer\",
 \"finished\", \"deleted process\"); this maps the known ones to clearer text
 and returns the trimmed event unchanged for anything unrecognized, so no
@@ -793,13 +793,17 @@ each process so no orphaned ghost sessions remain on the servers."
                               (clatter-connection-network-id conn))
            ;; Send QUIT synchronously.  We cannot rely on async timers
            ;; here because Emacs is exiting.
-           (ignore-errors
-             (with-local-quit
-               (process-send-string proc
-                                    (concat (clatter-irc-quit quit-msg) "\r\n"))
-               ;; Briefly let the QUIT flush to the socket.
-               (accept-process-output proc 0.3)))
-           (ignore-errors (delete-process proc)))
+           (condition-case _err
+               (with-local-quit
+                 (process-send-string proc
+                                      (concat (clatter-irc-quit quit-msg) "\r\n"))
+                 ;; Briefly let the QUIT flush to the socket.
+                 (accept-process-output proc 0.3))
+             (file-error nil))
+           (when (process-live-p proc)
+             (condition-case _err
+                 (delete-process proc)
+               (file-error nil))))
          (setf (clatter-connection-process conn) nil)
          (setf (clatter-connection-state conn) :disconnected)))
      clatter-connections)))
@@ -1064,8 +1068,7 @@ callbacks are not retained."
     label))
 
 (defun clatter-labeled-response-supported-p (conn)
-  "Return non-nil when CONN negotiated labeled-response and its batch
-prerequisite."
+  "Return non-nil if CONN has the labeled-response and batch capabilities."
   (let ((caps (clatter-connection-cap-enabled conn)))
     (and (member "labeled-response" caps)
          (member "batch" caps))))
