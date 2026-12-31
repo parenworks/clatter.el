@@ -624,6 +624,189 @@ The strip renderer must not recollect and resurrect cleared state."
       (set-default 'clatter-track-max-width old-width)
       (setq clatter-track--timer old-timer))))
 
+(defun clatter-track-test--charpos (prop value string)
+  "Return the first charpos in STRING whose PROP is VALUE, or nil."
+  (let ((pos 0) result)
+    (while (and (not result) (< pos (length string)))
+      (if (equal (get-text-property pos prop string) value)
+          (setq result pos)
+        (incf pos)))
+    result))
+
+(ert-deftest clatter-track-push-button-focuses-channel-not-url-at-point ()
+  "`push-button' on a track span focuses the channel, not the URL at point.
+`push-button' invoked with a mouse event on the mode line uses the
+`button' property at the clicked charpos; a span without one falls
+back to `button-at' on the point of the clicked window's buffer,
+which opens a URL button at point instead of focusing the channel.
+Every track span therefore carries a `button' property whose action
+focuses its target buffer, and the fake event uses the real mode-line posn
+shape (no buffer point)."
+  (let ((clatter-track-shorten 100)
+        (clatter-track-exclude-targets nil)
+        url-opened)
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (let* ((chan (clatter-get-or-create-buffer "btn" "#btnchan" 'channel))
+                 (origin (get-buffer-create " *clatter-track-origin*"))
+                 (origin-window (selected-window)))
+            (with-current-buffer chan (setq clatter--unread-count 2))
+            ;; A URL button at point in the clicked window's buffer.
+            (with-current-buffer origin
+              (insert (propertize "https://example.com/"
+                                  'button '(t)
+                                  'category 'default-button
+                                  'action (lambda (_b)
+                                            (push 'opened url-opened)))))
+            (set-window-buffer origin-window origin)
+            (split-window-right)
+            (set-window-buffer (selected-window) chan)
+            (select-window origin-window)
+            (goto-char (1- (point-max)))
+            ;; (a) Legacy layout: the cached global string.
+            (clatter-track--update)
+            (let ((track clatter-track--string))
+              (let ((pos (clatter-track-test--charpos
+                          'clatter-track-target chan track)))
+                (should pos)
+                (push-button (list 'mode-line
+                                   (list origin-window 'mode-line 1 0
+                                         (cons track pos) nil 0)))
+                (should (eq (window-buffer (selected-window)) chan))
+                (with-current-buffer chan
+                  (should (zerop clatter--unread-count)))
+                (should (null url-opened))))
+            ;; (b) Strip layout: the adaptive per-window string.
+            (with-current-buffer chan (setq clatter--unread-count 2))
+            (let ((clatter-track-layout 'strip))
+              (clatter-track--update)
+              (let* ((entry (cl-find-if
+                             (lambda (e)
+                               (eq (plist-get e :buffer) chan))
+                             clatter-track--strip-entries))
+                     (span (clatter-track--strip-entry-span
+                            entry (plist-get entry :label))))
+                (should entry)
+                (let ((pos (clatter-track-test--charpos
+                            'clatter-track-target chan span)))
+                  (should pos)
+                  (push-button (list 'mode-line
+                                     (list origin-window 'mode-line 1 0
+                                           (cons span pos) nil 0)))
+                  (should (eq (window-buffer (selected-window)) chan))
+                  (with-current-buffer chan
+                    (should (zerop clatter--unread-count)))
+                  (should (null url-opened)))))
+            ;; (c) Target-less spans (brackets, separators) are buttons
+            ;; too: push-button on them only refreshes the tracker, it
+            ;; never opens the URL at point or moves the selection.
+            (should (get-text-property 0 'button
+                                       (clatter-track--inert-span " [")))
+            (should (get-text-property 0 'button
+                                       (clatter-track--strip-open-str)))
+            (should (get-text-property 0 'button
+                                       (clatter-track--strip-sep-str)))
+            (with-current-buffer origin
+              (button-activate (cons (clatter-track--inert-span " [") 0) t)
+              (should (eq (window-buffer (selected-window)) chan))
+              (should (null url-opened)))))
+      (dolist (name '("*clatter:btn/#btnchan*" "*clatter-track-origin*"
+                      "*clatter-activity*"))
+        (let ((buf (get-buffer name)))
+          (when (buffer-live-p buf) (kill-buffer buf))))
+      (clatter-test-cleanup))))
+
+(ert-deftest clatter-track-push-button-switches-in-clicked-twin-window ()
+  "The switch lands in the clicked twin window, not the first in list order.
+When two windows display the same buffer, scanning `window-list' for a
+window showing the current buffer would act on the first one in list
+order. The action must switch in the current window instead: a mode-line
+mouse event selects the clicked window before `push-button' runs, and
+`push-button' does not change that selection, so the test simulates the
+command loop by selecting win-b, the right-hand twin, before pushing
+its mode-line button."
+  (let ((clatter-track-shorten 100)
+        (clatter-track-exclude-targets nil))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (let* ((chan (clatter-get-or-create-buffer "twin" "#twin" 'channel))
+                 (other (clatter-get-or-create-buffer "twin" "#other" 'channel))
+                 (win-a (selected-window)))
+            (set-window-buffer win-a chan)
+            ;; win-b is the new twin: the split copies chan into it.
+            (let ((win-b (split-window-right)))
+              (with-current-buffer other (setq clatter--unread-count 3))
+              (clatter-track--update)
+              (let* ((track clatter-track--string)
+                     (pos (clatter-track-test--charpos
+                           'clatter-track-target other track)))
+                (should pos)
+                ;; Simulate the command loop selecting the window that
+                ;; owns the clicked mode line.
+                (select-window win-b)
+                (push-button (list 'mode-line
+                                   (list win-b 'mode-line 1 0
+                                         (cons track pos) nil 0)))
+                ;; The switch must land in win-b, the clicked window...
+                (should (eq (window-buffer win-b) other))
+                ;; ...and not steal the buffer from win-a.
+                (should (eq (window-buffer win-a) chan))
+                (with-current-buffer other
+                  (should (zerop clatter--unread-count)))))))
+      (dolist (name '("*clatter:twin/#twin*" "*clatter:twin/#other*"
+                      "*clatter-activity*"))
+        (let ((buf (get-buffer name)))
+          (when (buffer-live-p buf) (kill-buffer buf))))
+      (clatter-test-cleanup))))
+
+(ert-deftest clatter-track-push-button-does-not-switch-twin ()
+  "The action switches the target in the current window, not in a
+`window-list' scan of windows showing the clicked window's buffer.
+Two twin windows both display `chan'; the current window shows the
+target `other'. `push-button' runs the action with the clicked
+window's buffer (`chan') as `current-buffer', so a scan of
+`window-list' for a window showing the current buffer finds the first
+twin and switches it, stealing `chan'. The action must instead switch
+in the current window and leave both twins alone."
+  (let ((clatter-track-shorten 100)
+        (clatter-track-exclude-targets nil))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (let* ((chan (clatter-get-or-create-buffer "twin" "#twin" 'channel))
+                 (other (clatter-get-or-create-buffer "twin" "#other" 'channel))
+                 (win-c (selected-window))
+                 win-a win-b)
+            (set-window-buffer win-c other)
+            (setq win-a (split-window-right))
+            (set-window-buffer win-a chan)
+            (setq win-b (split-window-right))
+            (set-window-buffer win-b chan)
+            (select-window win-c)
+            (with-current-buffer other (setq clatter--unread-count 3))
+            (clatter-track--update)
+            (let* ((track clatter-track--string)
+                   (pos (clatter-track-test--charpos
+                         'clatter-track-target other track)))
+              (should pos)
+              (push-button (list 'mode-line
+                                 (list win-b 'mode-line 1 0
+                                       (cons track pos) nil 0)))
+              ;; The current window holds the target...
+              (should (eq (window-buffer win-c) other))
+              ;; ...and no twin is stolen from by a window-list scan.
+              (should (eq (window-buffer win-a) chan))
+              (should (eq (window-buffer win-b) chan))
+              (with-current-buffer other
+                (should (zerop clatter--unread-count))))))
+      (dolist (name '("*clatter:twin/#twin*" "*clatter:twin/#other*"
+                      "*clatter-activity*"))
+        (let ((buf (get-buffer name)))
+          (when (buffer-live-p buf) (kill-buffer buf))))
+      (clatter-test-cleanup))))
+
 (provide 'test-track)
 
 ;;; test-track.el ends here

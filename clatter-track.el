@@ -471,10 +471,52 @@ Returns list of plists sorted by priority: mentions > DMs > activity."
          (_ (propertize (format "+%d" unread) 'display '(raise 0.3)))))
       (_ (format ":%d" unread)))))
 
+(defun clatter-track--button-action (button)
+  "Switch to the clatter buffer of the track span of BUTTON.
+BUTTON is a `(STRING . CHARPOS)' cons, as `button-activate' passes
+for mode-line and header-line buttons.
+The span's target is the `clatter-track-target' text property at
+CHARPOS: a clatter buffer to focus, or the symbol `overflow' to open
+the activity list. Spans without a target (brackets and separators)
+only refresh the tracker. Running the span's action instead of
+falling back to `button-at' on the clicked buffer's point is what
+keeps a `push-button' invoked on a mode-line event from opening a
+URL button that point happens to sit on.
+
+A mode-line mouse event selects the window that owns the mode line
+before the command runs, and `push-button' does not change that
+selection, so the action runs with the clicked window selected;
+switching in the current window therefore acts on the clicked window,
+which a `window-list' scan for a window showing the current buffer
+would miss when two windows display the same buffer."
+  (let* ((string (and (consp button) (stringp (car button)) (car button)))
+         (pos (and (consp button) (integerp (cdr button)) (cdr button)))
+         (target (and string pos
+                      (get-text-property pos
+                                         'clatter-track-target string))))
+    (cond
+     ((bufferp target)
+      (when (buffer-live-p target)
+        (switch-to-buffer target)
+        (clatter-clear-activity target)))
+     ((eq target 'overflow)
+      (clatter-track-list)))
+    (clatter-track--update)))
+
+(defun clatter-track--inert-span (string)
+  "Return STRING propertized as a target-less track button span.
+Brackets and separators carry no `clatter-track-target', so their
+button action only refreshes the tracker. The `button' property
+keeps `push-button' from falling back to `button-at' on the clicked
+buffer's point."
+  (propertize string 'button '(t)
+                          'action #'clatter-track--button-action))
+
 (defun clatter-track--format-entry (info)
   "Format a single track INFO plist into a propertized string."
   (let* ((name (plist-get info :name))
          (full-name (or (plist-get info :full-name) name))
+         (buffer (plist-get info :buffer))
          (unread (plist-get info :unread))
          (mention (plist-get info :mention))
          (muted (plist-get info :muted))
@@ -488,8 +530,11 @@ Returns list of plists sorted by priority: mentions > DMs > activity."
                                                 full-name unread
                                                 (if mention " (mentioned)" ""))
                              'mouse-face 'highlight
+                             'button '(t)
+                             'clatter-track-target buffer
+                             'action #'clatter-track--button-action
                              'local-map (clatter-track--make-click-map
-                                         (plist-get info :buffer)))))
+                                         buffer))))
       ;; Compose the count face over the entry face on the count span
       ;; only; the name and indicator keep the entry's own styling.
       (when (> (length count-str) 0)
@@ -513,9 +558,11 @@ Returns list of plists sorted by priority: mentions > DMs > activity."
   "Build the full track indicator string."
   (let ((infos (clatter-track--collect)))
     (if infos
-        (concat " ["
-                (mapconcat #'clatter-track--format-entry infos " ")
-                "]")
+        (concat (clatter-track--inert-span " [")
+                (mapconcat #'clatter-track--format-entry
+                           infos
+                           (clatter-track--inert-span " "))
+                (clatter-track--inert-span "]"))
       "")))
 
 ;; --- Adaptive strip layout ---
@@ -557,21 +604,24 @@ Returns list of plists sorted by priority: mentions > DMs > activity."
 
 (defun clatter-track--strip-open-str ()
   "Return the styled strip opening bracket with its leading space."
-  (propertize " [" 'face
-              (clatter-track--strip-face-list
-               'clatter-track-separator)))
+  (clatter-track--inert-span
+   (propertize " [" 'face
+               (clatter-track--strip-face-list
+                'clatter-track-separator))))
 
 (defun clatter-track--strip-close-str ()
   "Return the styled strip closing bracket."
-  (propertize "]" 'face
-              (clatter-track--strip-face-list
-               'clatter-track-separator)))
+  (clatter-track--inert-span
+   (propertize "]" 'face
+               (clatter-track--strip-face-list
+                'clatter-track-separator))))
 
 (defun clatter-track--strip-sep-str ()
   "Return the styled strip separator."
-  (propertize (clatter-track--strip-separator) 'face
-              (clatter-track--strip-face-list
-               'clatter-track-separator)))
+  (clatter-track--inert-span
+   (propertize (clatter-track--strip-separator) 'face
+               (clatter-track--strip-face-list
+                'clatter-track-separator))))
 
 (defun clatter-track--strip-cap-name (name cap &optional face)
   "Return NAME cut to CAP columns using its rendered FACE.
@@ -714,26 +764,12 @@ activity list for an overflow span.  Acts only in the clicked window."
   (interactive "e")
   (let* ((posn (event-start event))
          (window (posn-window posn))
-         (posn-str (posn-string posn))
-         (target (and (consp posn-str)
-                      (stringp (car posn-str))
-                      (get-text-property
-                       (or (cdr posn-str) 0)
-                       'clatter-track-target (car posn-str)))))
+         (posn-str (posn-string posn)))
     (if (not (window-live-p window))
         (clatter-track--update)
       (select-window window)
-      (cond
-       ((bufferp target)
-        (if (buffer-live-p target)
-            (progn
-              (switch-to-buffer target)
-              (clatter-clear-activity target)
-              (clatter-track--update))
-          (clatter-track--update)))
-       ((eq target 'overflow)
-        (clatter-track-list))
-       (t (clatter-track--update))))))
+      (clatter-track--button-action
+       (cons (car posn-str) (or (cdr posn-str) 0))))))
 
 (defun clatter-track--strip-span (string face help target)
   "Return propertized STRING with FACE, HELP and click TARGET.
@@ -742,7 +778,9 @@ TARGET is a buffer or the symbol `overflow'."
               'face face
               'help-echo help
               'mouse-face 'highlight
+              'button '(t)
               'clatter-track-target target
+              'action #'clatter-track--button-action
               'local-map clatter-track--strip-keymap))
 
 (defun clatter-track--strip-marker-span (entry)
