@@ -2831,6 +2831,78 @@ system messages."
         (should-not (string-match-p "1" mode-line))
         (should-not (string-match-p "A full topic" mode-line))))))
 
+(ert-deftest clatter-test-mode-line-buffer-name-inert-button ()
+  "The buffer-name span is a button, so `push-button' stops on it.
+`push-button' invoked on a mode-line mouse event acts on the
+clicked span only when it carries a `button' property, otherwise
+it falls back to `button-at' on the clicked window's point, which
+would open a link at point. The core `mode-line-buffer-identification'
+construct sets only face, help-echo and a local map, so clatter
+wraps it in `:propertize' adding an inert button action: the span
+names the buffer the window already displays, so there is nothing
+to do. The core local map (mouse-1/mouse-3 previous/next buffer)
+survives the wrap."
+  (let (url-opened)
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (let ((origin (get-buffer-create " *clatter-bn-origin*"))
+                (origin-window (selected-window)))
+            ;; A URL button at point in the clicked window's buffer.
+            (with-current-buffer origin
+              (insert (propertize "https://example.com/"
+                                  'button '(t)
+                                  'category 'default-button
+                                  'action (lambda (_b)
+                                            (push 'opened url-opened)))))
+            (set-window-buffer origin-window origin)
+            (goto-char (1- (point-max)))
+            (with-temp-buffer
+              (rename-buffer "*clatter-bn*")
+              (clatter-mode)
+              (setq-local clatter--network "testnet")
+              (setq-local clatter--target "#emacs")
+              (clatter-ui-setup-buffer (current-buffer))
+              ;; The buffer-name element is wrapped in `:propertize',
+              ;; which adds the button to the rendered name.
+              (let ((wrap (cl-find-if
+                           (lambda (elt)
+                             (and (listp elt) (eq (car elt) :propertize)
+                                  (eq (cadr elt)
+                                       'mode-line-buffer-identification)))
+                           mode-line-format)))
+                (should wrap)
+                (should (equal (nthcdr 2 wrap)
+                               '(button (t) action
+                                        clatter--inert-button-action))))
+              ;; Simulated render of the wrapped element: the
+              ;; template's text properties carry over to the
+              ;; expanded name (the C renderer merges template and
+              ;; `:propertize' props), and the `:propertize' props
+              ;; land on the rendered span.
+              (let* ((template (car mode-line-buffer-identification))
+                     (span (propertize (buffer-name)
+                                       'local-map
+                                       (get-text-property 0 'local-map
+                                                         template)
+                                       'button '(t)
+                                       'action #'clatter--inert-button-action))
+                     (pos (string-match (regexp-quote (buffer-name)) span)))
+                (should pos)
+                (should (eq (get-text-property pos 'local-map span)
+                            mode-line-buffer-identification-keymap))
+                ;; A mode-line click at the name charpos: the URL
+                ;; button at point in the clicked window must not
+                ;; open, and the selection must not move.
+                (push-button (list 'mode-line
+                                   (list origin-window 'mode-line 1 0
+                                         (cons span pos) nil 0)))
+                (should (eq (window-buffer (selected-window)) origin))
+                (should (null url-opened))))))
+      (let ((buf (get-buffer " *clatter-bn-origin*")))
+        (when (buffer-live-p buf) (kill-buffer buf)))
+      (clatter-test-cleanup))))
+
 (ert-deftest clatter-test-header-line-network-identity ()
   "Header identity applies network visibility while preserving server headers."
   (let ((one '(("libera" :server "a" :nick "me")))

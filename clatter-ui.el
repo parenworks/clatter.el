@@ -2807,6 +2807,18 @@ connected (the common case) or absent."
                   (format " - %s" topic-str)
                 "")))))
 
+(defun clatter--inert-button-action (_button)
+  "Do nothing; installed so `push-button' stops on this span.
+`push-button' invoked on a mode-line mouse event acts on the
+clicked span only when it carries a `button' property, and otherwise
+falls back to `button-at' on the clicked window's point, which opens
+a link at point. The span installed by `clatter-ui-setup-buffer'
+names the buffer the window already displays, so there is nothing to
+do; the action's only job is to stop the fall-through. The core local
+map still switches to the previous and next buffer on mouse-1 and
+mouse-3."
+  nil)
+
 ;; --- Hook into clatter-mode ---
 
 (defun clatter-ui-setup-buffer (buffer)
@@ -2833,7 +2845,11 @@ connected (the common case) or absent."
     (setq-local mode-line-format
                 (append
                  (unless (eq (clatter--effective-header-line-preset) 'context)
-                   (list " " 'mode-line-buffer-identification))
+                   (list " "
+                         '(:propertize
+                           mode-line-buffer-identification
+                           button (t)
+                           action clatter--inert-button-action)))
                  (list clatter-mode-line-format)
                  (when (eq clatter-typing-indicator-location 'mode-line)
                    (list '(:eval (clatter--typing-mode-line))))
