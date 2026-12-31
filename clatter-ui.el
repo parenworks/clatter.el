@@ -122,7 +122,7 @@ timestamp side.")
 ;; --- Bot label ---
 
 (defcustom clatter-bot-label "[bot]"
-  "Label added to messages to messages sent by bots."
+  "Label shown before the nick on messages sent by bots."
   :type 'string
   :group 'clatter)
 
@@ -1211,12 +1211,11 @@ network/target for jump-back)."
                     "*" 'clatter-action sender))
                   ((eq 'notice msg-type)
                    (clatter--format-nick-column
-                    (concat (format "-%s-" sender) bot-tag-delim bot-tag)
+                    (concat bot-tag bot-tag-delim (format "-%s-" sender))
                     'clatter-notice))
                   (t
                    (clatter--format-nick-column
-                    (concat (clatter--format-sender sender)
-                            bot-tag-delim bot-tag)
+                    (concat bot-tag bot-tag-delim (clatter--format-sender sender))
                     nick-face sender)))))
             (if grouped-p
                 (propertize
@@ -1263,7 +1262,7 @@ network/target for jump-back)."
          (formatted
           (cond
            ((eq 'action msg-type)
-            (let ((formatted-sender (concat sender " " bot-tag bot-tag-delim)))
+            (let ((formatted-sender (concat bot-tag bot-tag-delim sender " ")))
               (add-face-text-property 0 (length formatted-sender) 'clatter-action nil formatted-sender)
               (concat (or reply-line "") nick-col " " formatted-sender msg-text)))
            (t

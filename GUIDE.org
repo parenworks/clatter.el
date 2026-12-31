@@ -835,7 +835,7 @@ legitimate second client.
 | =clatter-prompt-format=              | ="%t> "=        | =%t= target, =%n= nick, =%N= network; or a function              |
 | =clatter-prompt-alignment=           | =nil=           | =right= aligns the prompt with the nick column                   |
 | =clatter-away-indicator=             | ="@"=           | Marker appended to your nick while away                          |
-| =clatter-bot-label=                  | ="[bot]"=       | Label on messages from nicks with bot mode                       |
+| =clatter-bot-label=                  | ="[bot]"=       | Label shown before the nick of a bot's messages                 |
 || =clatter-display-on-join=            | =nil=           | Show the channel buffer when you join                            |
 || =clatter-display-on-welcome=         | =nil=           | Show the server buffer after the welcome numeric                 |
 | =clatter-receive-query-display=      | ='bury=         | Incoming DM buffers: =bury=, =buffer= or =pop=                   |

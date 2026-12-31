@@ -4538,6 +4538,34 @@ below the input line."
                 (should (= 1 (length overlays)))
                 (should (string-match-p "👍 1" (overlay-get (car overlays) 'after-string)))))))))))
 
+;;; Bot label placement
+
+(ert-deftest clatter-bot-label-renders-before-nick ()
+  "The bot label renders before the nick on privmsg, notice, and action."
+  (let ((conn (clatter-test-make-connection "testnet" "me"))
+        (bot (propertize "botnick" 'clatter-bot t)))
+    (unwind-protect
+        (clatter-test--with-grouping-buffer 'newest-first conn
+          (clatter-insert-privmsg (current-buffer) bot "msg" conn)
+          (clatter-insert-notice (current-buffer) bot "note" conn)
+          (clatter-insert-action (current-buffer) bot "does thing" conn)
+          (let ((priv-bol (clatter-test--find-line-bol (current-buffer) "msg"))
+                (note-bol (clatter-test--find-line-bol (current-buffer) "note"))
+                (act-bol (clatter-test--find-line-bol (current-buffer) "does thing")))
+            (should (string-match-p "\\[bot\\] <botnick>$"
+                                    (clatter-test--nick-column-at
+                                     (current-buffer) priv-bol)))
+            (should (string-match-p "\\[bot\\] -botnick-$"
+                                    (clatter-test--nick-column-at
+                                     (current-buffer) note-bol)))
+            (should (string-match-p
+                     "\\* \\[bot\\] botnick does thing$"
+                     (save-excursion
+                       (goto-char act-bol)
+                       (buffer-substring-no-properties
+                        (line-beginning-position) (line-end-position)))))))
+      (remhash "testnet" clatter-connections))))
+
 (provide 'test-ui)
 
 ;;; test-ui.el ends here
