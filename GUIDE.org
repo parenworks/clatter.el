@@ -837,7 +837,9 @@ legitimate second client.
 | =clatter-prompt-format=              | ="%t> "=        | =%t= target, =%n= nick, =%N= network, =%a= away; or a function   |
 | =clatter-prompt-alignment=           | =nil=           | =right= aligns the prompt with the nick column                   |
 | =clatter-away-indicator=             | ="@"=           | Marker appended to your nick while away                          |
-| =clatter-bot-label=                  | ="[bot]"=       | Label on messages from nicks with bot mode                       |
+| =clatter-bot-sender-format=          | ="«%nick»"=     | Sender prefix on messages from bots                              |
+| =clatter-bot-sender-format-notice=   | ="=%nick="=     | Sender prefix on NOTICE lines from bots                          |
+| =clatter-bot-action-indicator=       | ="⧆"=           | Nick-column symbol for action (/me) lines from bots              |
 || =clatter-display-on-join=            | =nil=           | Show the channel buffer when you join                            |
 || =clatter-display-on-welcome=         | =nil=           | Show the server buffer after the welcome numeric                 |
 | =clatter-receive-query-display=      | ='bury=         | Incoming DM buffers: =bury=, =buffer= or =pop=                   |
@@ -880,6 +882,15 @@ nick column; the nick and the text stay in the message column:
 
 #+begin_src elisp
 (setq clatter-action-indicator "✻") ;; ✻ alice waves
+#+end_src
+
+Senders carrying the bot tag get dedicated variants instead: the
+=clatter-bot-sender-format= (default =«%nick»=) and
+=clatter-bot-sender-format-notice= (default ==%nick==) prefixes, and the
+=clatter-bot-action-indicator= (default =⧆=) symbol in the nick column:
+
+#+begin_src elisp
+(setq clatter-bot-sender-format "«%nick»") ;; «alice» hey
 #+end_src
 
 Truncation under =clatter-nick-column-truncate= keeps whatever delimiters the
