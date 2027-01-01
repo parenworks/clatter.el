@@ -475,22 +475,23 @@ Other characters use their `char-width'."
       (setq w (+ w (if (= c ?…) 2 (char-width c)))))
     w))
 
-(defun clatter--format-sender (sender)
-  "Render SENDER through `clatter-sender-format', replacing `%nick'."
-  (replace-regexp-in-string "%nick" sender clatter-sender-format t t))
+(defun clatter--format-sender (sender &optional format)
+  "Render SENDER through FORMAT, replacing `%nick'.
+FORMAT defaults to `clatter-sender-format'."
+  (replace-regexp-in-string "%nick" sender (or format clatter-sender-format) t t))
 
-(defun clatter--truncate-nick-column (nick-str width)
+(defun clatter--truncate-nick-column (nick-str width &optional format)
   "Truncate NICK-STR for the nick column, fitting within WIDTH display cols.
-A nick wrapped by `clatter-sender-format', or a `-nick-' notice form,
-keeps its delimiters and signals the cut with an ellipsis (`…'), so a
-long nick becomes e.g. `<longnic…>'.  The body is trimmed so the
-result's display width (counting `…' as two cells, see
+A nick wrapped by FORMAT (defaulting to `clatter-sender-format'), or a
+`-nick-' notice form, keeps its delimiters and signals the cut with an
+ellipsis (`…'), so a long nick becomes e.g. `<longnic…>'.  The body is
+trimmed so the result's display width (counting `…' as two cells, see
 `clatter--nick-column-display-width') is WIDTH, which makes the closing
 delimiter line up with the delimiters of shorter nicks in fonts that
 render the ellipsis wide.  Any other shape is clipped to WIDTH display
 cols."
   (save-match-data
-    (let* ((parts (split-string clatter-sender-format "%nick"))
+    (let* ((parts (split-string (or format clatter-sender-format) "%nick"))
            (pre (or (car parts) ""))
            (post (or (cadr parts) ""))
            ;; delimiters + the double-width ellipsis
@@ -509,9 +510,11 @@ cols."
         (concat "-" (substring (match-string 1 nick-str) 0 (- width 4)) "…-"))
        (t (substring nick-str 0 (1- width)))))))
 
-(defun clatter--format-nick-column (nick-str &optional face sender)
+(defun clatter--format-nick-column (nick-str &optional face sender format)
   "Right-align NICK-STR within `clatter-nick-column-width'.
 Apply FACE and set clatter-sender property to SENDER if provided.
+FORMAT is the sender-format string NICK-STR was built from, used for
+delimiter-aware truncation.
 
 When `clatter-nick-column-truncate' is non-nil, NICK-STR longer than
 the column width is truncated to fit (preserving the `<...>' or
@@ -523,7 +526,7 @@ neighbors."
          padded)
     (when (and clatter-nick-column-truncate
                (> (clatter--nick-column-display-width nick-text) width))
-      (setq nick-text (clatter--truncate-nick-column nick-text width)))
+      (setq nick-text (clatter--truncate-nick-column nick-text width format)))
     (let ((pad (max 0 (- width
                          (clatter--nick-column-display-width nick-text)))))
       (when face
@@ -1205,8 +1208,10 @@ network/target for jump-back)."
                     "*" 'clatter-action sender))
                   ((eq 'notice msg-type)
                    (clatter--format-nick-column
-                    (concat (format "-%s-" sender) bot-tag-delim bot-tag)
-                    'clatter-notice))
+                    (concat (clatter--format-sender sender
+                                                    clatter-sender-format-notice)
+                            bot-tag-delim bot-tag)
+                    'clatter-notice nil clatter-sender-format-notice))
                   (t
                    (clatter--format-nick-column
                     (concat (clatter--format-sender sender)

@@ -279,8 +279,16 @@ have channels with very long nicknames."
   "Format of the sender prefix on message lines.
 `%nick' is replaced by the sender's nickname: \"<%nick>\" renders
 `<alice>', \"[%nick]\" renders `[alice]', \"%nick:\" renders `alice:'.
-Only regular messages use this; actions and notices keep their own
-prefixes."
+Only regular messages use this; actions keep `*nick' and notices use
+`clatter-sender-format-notice'."
+  :type 'string
+  :group 'clatter)
+
+(defcustom clatter-sender-format-notice "-%nick-"
+  "Format of the sender prefix on notice lines.
+`%nick' is replaced by the sender's nickname: \"-%nick-\" renders
+`-alice-' (the IRC convention), \"%nick: notice:\" renders
+`alice: notice:'."
   :type 'string
   :group 'clatter)
 
