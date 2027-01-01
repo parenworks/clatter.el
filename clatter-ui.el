@@ -114,18 +114,6 @@ timestamp side.")
   "Face for muted reactions."
   :group 'clatter)
 
-(defface clatter-bot-label-face
-  '((t :inherit font-lock-preprocessor-face))
-  "Face used for the bot label."
-  :group 'clatter)
-
-;; --- Bot label ---
-
-(defcustom clatter-bot-label "[bot]"
-  "Label added to messages to messages sent by bots."
-  :type 'string
-  :group 'clatter)
-
 ;; --- Away indicator ---
 
 (defcustom clatter-away-indicator "@"
@@ -141,7 +129,18 @@ timestamp side.")
 The sender's nick and the message text stay in the message column, so
 the default \"*\" renders `* alice waves'; \"✻\" renders
 `✻ alice waves'.  The value is inserted verbatim: unlike
-`clatter-sender-format', no substitution takes place."
+`clatter-sender-format', no substitution takes place.
+Bot-tagged senders use `clatter-bot-action-indicator' instead."
+  :type '(choice (const :tag "No indicator" nil)
+                 (string :tag "Indicator"))
+  :group 'clatter)
+
+(defcustom clatter-bot-action-indicator "⧆"
+  "Symbol shown in the nick column of action (/me) lines sent by bots.
+Variant of `clatter-action-indicator' used when the sender carries the
+bot tag: the default \"⧆\" renders a bot action `⧆ alice waves'.
+The value is inserted verbatim: unlike `clatter-sender-format', no
+substitution takes place."
   :type '(choice (const :tag "No indicator" nil)
                  (string :tag "Indicator"))
   :group 'clatter)
@@ -1190,9 +1189,14 @@ network/target for jump-back)."
          (reply-context (when reply-to
                           (clatter--find-message-by-msgid buffer reply-to)))
          (hl-text (clatter-hl-format-text text buffer conn))
-         (bot-tag (if (get-text-property 0 'clatter-bot sender)
-                      (propertize clatter-bot-label 'face 'clatter-bot-label-face) ""))
-         (bot-tag-delim (if (string-empty-p bot-tag) "" " "))
+         ;; A bot-tagged sender gets the bot variants of the sender
+         ;; formats and the action indicator.
+         (bot-p (get-text-property 0 'clatter-bot sender))
+         (sender-format (if bot-p clatter-bot-sender-format))
+         (notice-format (if bot-p clatter-bot-sender-format-notice
+                           clatter-sender-format-notice))
+         (action-indicator (if bot-p clatter-bot-action-indicator
+                               clatter-action-indicator))
          ;; Only PRIVMSG lines can be grouped onto the previous message's
          ;; nick; actions and notices always show their own prefix and
          ;; break any open burst.
@@ -1217,18 +1221,15 @@ network/target for jump-back)."
                  (cond
                   ((eq 'action msg-type)
                    (clatter--format-nick-column
-                    (or clatter-action-indicator "") 'clatter-action sender))
+                    (or action-indicator "") 'clatter-action sender))
                   ((eq 'notice msg-type)
                    (clatter--format-nick-column
-                    (concat (clatter--format-sender sender
-                                                    clatter-sender-format-notice)
-                            bot-tag-delim bot-tag)
-                    'clatter-notice nil clatter-sender-format-notice))
+                    (clatter--format-sender sender notice-format)
+                    'clatter-notice nil notice-format))
                   (t
                    (clatter--format-nick-column
-                    (concat (clatter--format-sender sender)
-                            bot-tag-delim bot-tag)
-                    nick-face sender)))))
+                    (clatter--format-sender sender sender-format)
+                    nick-face sender sender-format)))))
             (if grouped-p
                 (propertize
                  column
@@ -1253,9 +1254,12 @@ network/target for jump-back)."
                               (preview (if (> (length ref-text-formatted) 60)
                                            (concat (substring ref-text-formatted 0 57) "...")
                                          ref-text-formatted))
+                              (ref-bot-p (get-text-property 0 'clatter-bot ref-sender))
                               (front-nick (if (eq 'action ref-msg-type)
                                               (format "%s %s"
-                                                      clatter-action-indicator
+                                                      (if ref-bot-p
+                                                          clatter-bot-action-indicator
+                                                        clatter-action-indicator)
                                                       ref-sender)
                                             (format "%s:" ref-sender)))
                               (front (propertize (format "↳ %s " front-nick) 'face 'font-lock-doc-face)))
@@ -1276,7 +1280,7 @@ network/target for jump-back)."
          (formatted
           (cond
            ((eq 'action msg-type)
-            (let ((formatted-sender (concat sender " " bot-tag bot-tag-delim)))
+            (let ((formatted-sender (concat sender " ")))
               (add-face-text-property 0 (length formatted-sender) 'clatter-action nil formatted-sender)
               (concat (or reply-line "") nick-col " " formatted-sender msg-text)))
            (t

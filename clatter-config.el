@@ -279,8 +279,9 @@ have channels with very long nicknames."
   "Format of the sender prefix on message lines.
 `%nick' is replaced by the sender's nickname: \"<%nick>\" renders
 `<alice>', \"[%nick]\" renders `[alice]', \"%nick:\" renders `alice:'.
-Only regular messages use this; actions keep `*nick' and notices use
-`clatter-sender-format-notice'."
+Only regular messages use this; actions keep `*nick', notices use
+`clatter-sender-format-notice', and bot-tagged senders use
+`clatter-bot-sender-format'."
   :type 'string
   :group 'clatter)
 
@@ -288,7 +289,24 @@ Only regular messages use this; actions keep `*nick' and notices use
   "Format of the sender prefix on notice lines.
 `%nick' is replaced by the sender's nickname: \"-%nick-\" renders
 `-alice-' (the IRC convention), \"%nick: notice:\" renders
-`alice: notice:'."
+`alice: notice:'.  Bot-tagged senders use
+`clatter-bot-sender-format-notice' instead."
+  :type 'string
+  :group 'clatter)
+
+(defcustom clatter-bot-sender-format "«%nick»"
+  "Format of the sender prefix on messages from bots.
+Used when the sender carries the bot tag, in place of
+`clatter-sender-format': \"«%nick»\" renders `«alice»'.  Only regular
+messages use this; bot actions use `clatter-bot-action-indicator' in
+the nick column and bot notices use `clatter-bot-sender-format-notice'."
+  :type 'string
+  :group 'clatter)
+
+(defcustom clatter-bot-sender-format-notice "=%nick="
+  "Format of the sender prefix on notice lines from bots.
+Used when the sender carries the bot tag, in place of
+`clatter-sender-format-notice': \"=%nick=\" renders `=alice='."
   :type 'string
   :group 'clatter)
 
