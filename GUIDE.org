@@ -827,6 +827,7 @@ legitimate second client.
 | =clatter-fill-collapse-spaces=       | =nil=           | When =t=, collapse runs of spaces to one during message wrapping |
 | =clatter-sender-format=              | ="<%nick>"=     | Sender prefix; =%nick= is the nickname                           |
 | =clatter-sender-format-notice=       | ="-%nick-"=     | Sender prefix on NOTICE lines                                   |
+| =clatter-action-indicator=           | ="*"=           | Symbol in the nick column for action (/me) lines                 |
 | =clatter-nick-column-width=          | =20=            | Width of the right-aligned nick column                           |
 | =clatter-nick-column-truncate=       | =nil=           | When =t=, clip nicks longer than the column to =<nick…>=         |
 | =clatter-buffer-max-lines=           | =10000=         | Truncate a buffer past this many lines                           |
@@ -874,9 +875,15 @@ replaced by the sender's nickname:
 (setq clatter-sender-format-notice "[%nick]") ;; [alice] notice text
 #+end_src
 
-Actions (=* alice waves=) keep their =*= prefix.  Truncation under
-=clatter-nick-column-truncate= keeps whatever delimiters the format supplies,
-so a long nick becomes =[longnic…]= or =longnic…:=.
+Actions (=* alice waves=) show the =clatter-action-indicator= symbol in the
+nick column; the nick and the text stay in the message column:
+
+#+begin_src elisp
+(setq clatter-action-indicator "✻") ;; ✻ alice waves
+#+end_src
+
+Truncation under =clatter-nick-column-truncate= keeps whatever delimiters the
+format supplies, so a long nick becomes =[longnic…]= or =longnic…:=.
 
 *** Message grouping by nick
 

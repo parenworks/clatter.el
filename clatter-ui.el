@@ -134,6 +134,18 @@ timestamp side.")
                  (string :tag "Indicator"))
   :group 'clatter)
 
+;; --- Action indicator ---
+
+(defcustom clatter-action-indicator "*"
+  "Symbol shown in the nick column of action (/me) lines.
+The sender's nick and the message text stay in the message column, so
+the default \"*\" renders `* alice waves'; \"✻\" renders
+`✻ alice waves'.  The value is inserted verbatim: unlike
+`clatter-sender-format', no substitution takes place."
+  :type '(choice (const :tag "No indicator" nil)
+                 (string :tag "Indicator"))
+  :group 'clatter)
+
 (defcustom clatter-compact-system-messages nil
   "Control compact rendering of presence and moderation events.
 
@@ -1205,7 +1217,7 @@ network/target for jump-back)."
                  (cond
                   ((eq 'action msg-type)
                    (clatter--format-nick-column
-                    "*" 'clatter-action sender))
+                    (or clatter-action-indicator "") 'clatter-action sender))
                   ((eq 'notice msg-type)
                    (clatter--format-nick-column
                     (concat (clatter--format-sender sender
@@ -1242,7 +1254,9 @@ network/target for jump-back)."
                                            (concat (substring ref-text-formatted 0 57) "...")
                                          ref-text-formatted))
                               (front-nick (if (eq 'action ref-msg-type)
-                                              (format "* %s" ref-sender)
+                                              (format "%s %s"
+                                                      clatter-action-indicator
+                                                      ref-sender)
                                             (format "%s:" ref-sender)))
                               (front (propertize (format "↳ %s " front-nick) 'face 'font-lock-doc-face)))
                          (add-face-text-property 0 (length preview) 'font-lock-doc-face nil preview)

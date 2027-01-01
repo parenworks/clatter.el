@@ -4176,6 +4176,52 @@ previous message's text properties there used to raise
                                          bol (line-end-position))))))))
       (remhash "testnet" clatter-connections))))
 
+(ert-deftest clatter-action-indicator-shapes-action-prefix ()
+  "`clatter-action-indicator' shapes the symbol in the nick column of action lines."
+  (let ((conn (clatter-test-make-connection "testnet" "me")))
+    (unwind-protect
+        (clatter-test--with-grouping-buffer 'newest-first conn
+          (clatter-insert-action (current-buffer) "alice" "waves" conn)
+          (let ((bol (clatter-test--find-line-bol (current-buffer) "waves")))
+            (should bol)
+            ;; the indicator sits alone in the nick column; the nick and
+            ;; text stay in the message column
+            (should (string-match-p "\\` *\\* alice waves"
+                                    (save-excursion
+                                      (goto-char bol)
+                                      (buffer-substring-no-properties
+                                       bol (line-end-position)))))
+            (let ((star (save-excursion
+                          (goto-char bol)
+                          (1- (re-search-forward "\\*" nil t)))))
+              (should (equal (get-text-property star 'face) 'clatter-action)))
+            (let ((nick (save-excursion
+                           (goto-char bol)
+                           (search-forward "alice" nil t))))
+              (should (equal (get-text-property nick 'face) 'clatter-action))))
+          (let ((clatter-action-indicator "✻"))
+            (clatter-insert-action (current-buffer) "bob" "waves back" conn)
+            (let ((bol (clatter-test--find-line-bol (current-buffer) "waves back")))
+              (should bol)
+              (should (string-match-p "\\` *✻ bob waves back"
+                                      (save-excursion
+                                        (goto-char bol)
+                                        (buffer-substring-no-properties
+                                         bol (line-end-position)))))))
+          (let ((clatter-action-indicator nil))
+            (clatter-insert-action (current-buffer) "carol" "nods" conn)
+            (let ((bol (clatter-test--find-line-bol (current-buffer) "nods"))
+                  line)
+              (should bol)
+              (setq line (save-excursion
+                           (goto-char bol)
+                           (buffer-substring-no-properties
+                            bol (line-end-position))))
+              ;; no indicator: an empty (padded) nick column, then nick and text
+              (should (string-match-p "\\` *carol nods" line))
+              (should-not (string-match-p "\\*" line)))))
+      (remhash "testnet" clatter-connections))))
+
 (ert-deftest clatter-refresh-prompt-repeated-keeps-single-prompt ()
   "Repeated prompt refreshes replace the prompt instead of duplicating it.
 With a bottom prompt the type-t markers must not drift past the inserted
