@@ -65,6 +65,25 @@
        '("alice" nil nil) "#chat" "https://example.com/one" nil))
     (should-not fetched)))
 
+(ert-deftest clatter-url-preview-trims-trailing-punctuation-before-fetch ()
+  "Trailing sentence punctuation is stripped before the URL is fetched."
+  (let ((clatter-url-preview-enable t)
+        (clatter-url-preview--pending (make-hash-table :test 'equal))
+        (clatter-url-preview--cache (make-hash-table :test 'equal))
+        fetched)
+    (with-temp-buffer
+      (let ((text "see https://example.com/one. ok"))
+        (insert (propertize (concat text "\n") 'clatter-text text))
+        (let ((clatter--messages-marker (copy-marker (point) t)))
+          (cl-letf (((symbol-function 'clatter-get-buffer)
+                     (lambda (&rest _) (current-buffer)))
+                    ((symbol-function 'clatter-url-preview--fetch)
+                     (lambda (url &rest _) (push url fetched))))
+            (clatter-url-preview--on-privmsg
+             (clatter-test-make-connection "preview-trim" "me")
+             '("alice" nil nil) "#chat" text nil))
+          (should (equal fetched '("https://example.com/one"))))))))
+
 (ert-deftest clatter-url-preview-hook-renders-after-message-in-both-orders ()
   "URL previews follow their source message for either layout and order."
   (dolist (layout '(mode-line input-separator))
