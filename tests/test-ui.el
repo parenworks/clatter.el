@@ -4142,7 +4142,39 @@ previous message's text properties there used to raise
                    "longn…:")))
   ;; notice form is unaffected
   (should (equal (clatter--truncate-nick-column "-longnickname-" 8)
-                 "-long…-")))
+                 "-long…-"))
+  (should (equal (clatter--format-sender "alice" clatter-sender-format-notice)
+                 "-alice-"))
+  ;; `clatter-sender-format-notice' shapes notice prefixes and truncation
+  (let ((clatter-sender-format-notice "[%nick]"))
+    (should (equal (clatter--format-sender "alice" clatter-sender-format-notice)
+                   "[alice]"))
+    (should (equal (clatter--truncate-nick-column "[longnickname]" 8 "[%nick]")
+                   "[long…]"))))
+
+(ert-deftest clatter-sender-format-notice-shapes-notice-prefix ()
+  "`clatter-sender-format-notice' shapes the prefix on NOTICE lines."
+  (let ((conn (clatter-test-make-connection "testnet" "me")))
+    (unwind-protect
+        (clatter-test--with-grouping-buffer 'newest-first conn
+          (clatter-insert-notice (current-buffer) "alice" "a note" conn)
+          (let ((bol (clatter-test--find-line-bol (current-buffer) "a note")))
+            (should bol)
+            (should (string-match-p "\\` *-alice- a note"
+                                    (save-excursion
+                                      (goto-char bol)
+                                      (buffer-substring-no-properties
+                                       bol (line-end-position))))))
+          (let ((clatter-sender-format-notice "<%nick> notice:"))
+            (clatter-insert-notice (current-buffer) "bob" "another" conn)
+            (let ((bol (clatter-test--find-line-bol (current-buffer) "another")))
+              (should bol)
+              (should (string-match-p "\\` *<bob> notice: another"
+                                      (save-excursion
+                                        (goto-char bol)
+                                        (buffer-substring-no-properties
+                                         bol (line-end-position))))))))
+      (remhash "testnet" clatter-connections))))
 
 (ert-deftest clatter-refresh-prompt-repeated-keeps-single-prompt ()
   "Repeated prompt refreshes replace the prompt instead of duplicating it.

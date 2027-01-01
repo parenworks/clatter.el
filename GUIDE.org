@@ -826,6 +826,7 @@ legitimate second client.
 | =clatter-fill-column=                | =80=            | Wrap column; =auto= derives it from the window, =nil= disables   |
 | =clatter-fill-collapse-spaces=       | =nil=           | When =t=, collapse runs of spaces to one during message wrapping |
 | =clatter-sender-format=              | ="<%nick>"=     | Sender prefix; =%nick= is the nickname                           |
+| =clatter-sender-format-notice=       | ="-%nick-"=     | Sender prefix on NOTICE lines                                   |
 | =clatter-nick-column-width=          | =20=            | Width of the right-aligned nick column                           |
 | =clatter-nick-column-truncate=       | =nil=           | When =t=, clip nicks longer than the column to =<nick…>=         |
 | =clatter-buffer-max-lines=           | =10000=         | Truncate a buffer past this many lines                           |
@@ -864,17 +865,18 @@ of one line each:
 
 *** Sender prefix format
 
-=clatter-sender-format= shapes the prefix on regular messages.  =%nick= is
+=clatter-sender-format= shapes the prefix on regular messages, and
+=clatter-sender-format-notice= shapes the prefix on NOTICE lines.  =%nick= is
 replaced by the sender's nickname:
 
 #+begin_src elisp
-(setq clatter-sender-format "[%nick]")  ;; [alice] hey
-(setq clatter-sender-format "%nick:")   ;; alice: hey
+(setq clatter-sender-format "%nick:")     ;; alice: hey
+(setq clatter-sender-format-notice "[%nick]") ;; [alice] notice text
 #+end_src
 
-Actions (=* alice waves=) and notices (=-alice-=) keep their own prefixes.
-Truncation under =clatter-nick-column-truncate= keeps whatever delimiters the
-format supplies, so a long nick becomes =[longnic…]= or =longnic…:=.
+Actions (=* alice waves=) keep their =*= prefix.  Truncation under
+=clatter-nick-column-truncate= keeps whatever delimiters the format supplies,
+so a long nick becomes =[longnic…]= or =longnic…:=.
 
 *** Message grouping by nick
 
