@@ -40,7 +40,7 @@ Returns (servername nil nil) if no ! or @ found."
         (list prefix-str nil nil)))))
 
 (defun clatter-join-prefix (prefix)
-  "Join a split (nick user host) prefix back into a nick!user@host."
+  "Join a split PREFIX (nick user host) back into a nick!user@host."
   (if (and (stringp (car prefix))
            (stringp (cadr prefix))
            (stringp (caddr prefix)))
@@ -254,7 +254,7 @@ command, and parameters including trailing."
 ;; --- IRCv3 Tag Parsing ---
 
 (defun clatter-unescape-tag (tag)
-  "Unescape an IRCv3 tag."
+  "Unescape an IRCv3 TAG."
   (cl-loop with semicolon = ";"
            with space = " "
            with backslash = "\\"
@@ -275,7 +275,7 @@ command, and parameters including trailing."
                          (char-to-string chr))))
 
 (defun clatter-escape-tag (tag)
-  "Escape an IRCv3 tag."
+  "Escape an IRCv3 TAG."
   (setq tag (string-replace "\\" "\\\\" tag))
   (setq tag (string-replace ";" "\\:" tag))
   (setq tag (string-replace " " "\\s" tag))
@@ -306,7 +306,7 @@ Tags format: key1=value1;key2=value2;key3"
            finally return (string-join elts ";")))
 
 (defun clatter-get-parsed-tag (tags-alist key)
-  "Get the value of KEY from TAGS-ALIST"
+  "Get the value of KEY from TAGS-ALIST."
   (cdr (assoc key tags-alist #'string=)))
 
 (defun clatter-get-tag (tags-string key)

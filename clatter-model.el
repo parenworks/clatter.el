@@ -69,6 +69,12 @@ Set by `clatter-chathistory-more', consumed by the batch renderer, which
 places such a page at the buffer's oldest end instead of next to the
 prompt.")
 
+(defvar-local clatter--input-marker nil
+  "Marker for the start of user input (after prompt text).")
+
+(defvar-local clatter--messages-marker nil
+  "Marker for the start of the message area (below the input line).")
+
 ;; --- Local read state ---
 
 (defvar-local clatter--last-read-time nil

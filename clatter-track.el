@@ -17,8 +17,6 @@
 (require 'clatter-config)
 (require 'clatter-model)
 
-(declare-function consult--buffer-state "consult")
-
 ;; --- Configuration ---
 
 (defcustom clatter-track-enabled t
@@ -88,10 +86,11 @@ nicks and `*server*' are unchanged.  Collisions are disambiguated."
   :group 'clatter)
 
 (defcustom clatter-track-switch-return-to-origin t
-  "When non-nil, `clatter-track-switch' returns to the buffer you started
-switching from once all active clatter buffers have been visited.  The
-origin is captured on the first switch of a sequence and cleared on
-return, so each switching session starts a fresh origin."
+  "When non-nil, return to the origin buffer after each switching session.
+`clatter-track-switch' returns to the buffer you started switching from
+once all active clatter buffers have been visited.  The origin is
+captured on the first switch of a sequence and cleared on return, so
+each switching session starts a fresh origin."
   :type 'boolean
   :group 'clatter)
 
@@ -131,7 +130,7 @@ the count.  `clatter-track-show-counts' remains the master switch."
 
 (defcustom clatter-track-layout 'legacy
   "Tracker mode-line presentation.
-`legacy' renders the single cached string with full buffer-name labels.
+`legacy' renders the single cached string with full `buffer-name' labels.
 `strip' renders a bracketed, space-efficient strip that fits a budget
 derived from `clatter-track-max-width', overflowing hidden
 conversations as an attention-first `+N' summary."
@@ -708,7 +707,7 @@ Click targets are resolved from the `clatter-track-target' text
 property, so no per-entry closures or keymaps are allocated.")
 
 (defun clatter-track--strip-click (event)
-  "Act on mouse-1 EVENT over a strip span.
+  "Act on a mouse click EVENT over a strip span.
 Switches to the target buffer and clears its activity, or opens the
 activity list for an overflow span.  Acts only in the clicked window."
   (interactive "e")
@@ -779,7 +778,7 @@ The count face composes ahead of the entry's urgency or muted face."
 
 (defun clatter-track--make-overflow-data
     (convs unread mentions dms top)
-  "Return overflow data from aggregate counts and highest-priority TOP."
+  "Build overflow data for CONVS with UNREAD, MENTIONS, DMS counts and TOP."
   (let ((top-type (and top (plist-get top :type))))
     (list :convs convs
           :unread unread
@@ -901,7 +900,7 @@ hidden overflow aggregates are each scanned once."
     best))
 
 (defun clatter-track--strip-name-caps (visible width)
-  "Return per-entry name caps fitting WIDTH, or nil at cap eight.
+  "Return per-entry name caps for VISIBLE fitting WIDTH, or nil at cap eight.
 Finds the largest common display-column cap by binary search from
 eight columns to the widest full name, then spends remaining width
 expanding names in priority order."
@@ -1184,7 +1183,7 @@ Use with `consult-buffer' by adding to `consult-buffer-sources'."
           :category 'buffer
           :face 'clatter-track-activity
           :items #'clatter-track-buffer-source
-          :state #'consult--buffer-state
+          :state (intern "consult--buffer-state")
           :action (lambda (name)
                     (let ((buf (get-buffer name)))
                       (when buf
@@ -1388,7 +1387,7 @@ Like `clatter-track-switch', selects the buffer and clears its activity."
 Inherits `tabulated-list-mode', which supplies `n'/`p' (line motion),
 `g' (revert/refresh), `S' (sort by column), `TAB'/`S-TAB' (next/previous
 button = entry), `<'/`>' (first/last), `SPC'/`DEL' (scroll), `h'/`?'
-(help) and `q' (quit).  On top of that:
+\(help) and `q' \(quit).  On top of that:
 
   \\[clatter-activity-jump]        jump to the buffer at point
   \\[clatter-activity-jump-other-window]  open it in another window
@@ -1397,14 +1396,14 @@ button = entry), `<'/`>' (first/last), `SPC'/`DEL' (scroll), `h'/`?'
   \\[clatter-activity-clear-all]  clear activity for every buffer
   \\[clatter-activity-mute]       mute its target
   \\[clatter-activity-unmute]     unmute its target
-  \\[clatter-activity-jump-mouse] (mouse-2) jump to the clicked entry")
+  \\[clatter-activity-jump-mouse] jump to the clicked entry")
 
 (define-derived-mode clatter-activity-mode tabulated-list-mode "Clatter Activity"
   "Major mode for the `*clatter-activity*' buffer.
 \\{clatter-activity-mode-map}
 Lists clatter buffers that currently have unread activity, pre-sorted by
 priority (mentions > DMs > unread count).  The buffer reverts with `g'
-(\\[revert-buffer]); each revert re-runs `clatter--activity-entries' so the
+\\(\\[revert-buffer]); each revert re-runs `clatter--activity-entries' so the
 list always reflects current unread state.  The `Buffer' cell of each row
 is also a button: `RET' (or mouse-2) on it jumps to that clatter buffer."
   (setq tabulated-list-format

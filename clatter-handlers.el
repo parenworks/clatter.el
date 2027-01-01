@@ -867,8 +867,10 @@ unless DISCARD omits its construction."
                              &optional
                              status-prefix
                              msgid server-time is-bot reply-to is-reply-to-me batch-id)
-  "Handle CTCP request on CONN from SENDER to TARGET with RAW-TEXT, STATUS-PREFIX,
-MSGID, SERVER-TIME, IS-BOT, REPLY-TO, IS-REPLY-TO-ME, and BATCH-ID."
+  "Handle a CTCP request from SENDER to TARGET on CONN.
+RAW-TEXT is the raw CTCP text.  STATUS-PREFIX, MSGID, SERVER-TIME,
+IS-BOT, REPLY-TO, IS-REPLY-TO-ME and BATCH-ID carry the message
+context."
   (let* ((ctcp-content (substring raw-text 1 (1- (length raw-text))))
          (space-pos (cl-position ?\s ctcp-content))
          (ctcp-cmd (upcase (if space-pos
@@ -1046,8 +1048,6 @@ continuing the previous one without a newline (draft/multiline-concat)."
                               (plist-get batch :target)
                               (plist-get batch :messages)))))))
 
-(add-hook 'clatter-cap-complete-hook #'clatter--flush-deferred-batches)
-
 ;; --- Labeled Response ---
 
 (defun clatter--labeled-on-labeled-line (conn label msg)
@@ -1062,8 +1062,7 @@ continuing the previous one without a newline (draft/multiline-concat)."
         (clatter--labeled-complete conn label entry (list msg))))))
 
 (defun clatter--labeled-complete-batch (conn batch-id messages)
-  "Complete the pending entry whose captured batch header carries BATCH-ID
-with the batch's interior MESSAGES."
+  "Complete the pending label entry on CONN for batch BATCH-ID with MESSAGES."
   (let ((entry (cl-find-if
                 (lambda (e) (string= batch-id (plist-get e :batch-id)))
                 (hash-table-values (clatter-connection-pending-labels conn)))))
@@ -1071,7 +1070,7 @@ with the batch's interior MESSAGES."
       (clatter--labeled-complete conn (plist-get entry :label) entry messages))))
 
 (defun clatter--labeled-complete (conn label entry lines)
-  "Remove LABEL's entry and run its callback with LINES.
+  "Remove LABEL's entry on CONN and run its callback with LINES.
 The entry is removed before the callback so a callback error or
 re-registration of the same label cannot fire it twice."
   (remhash label (clatter-connection-pending-labels conn))

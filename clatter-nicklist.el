@@ -13,6 +13,7 @@
 
 (require 'clatter-model)
 (require 'clatter-config)
+(require 'clatter-hl-nicks)
 
 (defcustom clatter-nicklist-width 20
   "Width of the nicklist sidebar window."

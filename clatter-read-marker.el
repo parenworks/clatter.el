@@ -150,7 +150,7 @@ PARAMS format: (target timestamp=TIMESTAMP)"
                                        (if is-channel 'channel 'query)))))
 
 (defun clatter-read-marker--track-msgid (conn sender target _text server-time)
-  "Track the latest msgid for read-marker purposes.
+  "Track the latest msgid from SENDER to TARGET on CONN for read markers.
 Uses SERVER-TIME as a proxy when msgid tags are not available."
   (when server-time
     (let ((buf (clatter-read-marker--target-buffer conn sender target)))

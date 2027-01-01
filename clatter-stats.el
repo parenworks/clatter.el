@@ -29,7 +29,7 @@ counted."
         (total 0))
     (save-excursion
       (goto-char (point-min))
-      (while (< (point) (point-max))
+      (while (not (eobp))
         (let* ((sender (get-text-property (point) 'clatter-sender))
                (type (get-text-property (point) 'clatter-msg-type))
                (time (get-text-property (point) 'clatter-server-time))

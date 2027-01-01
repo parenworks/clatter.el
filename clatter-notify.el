@@ -23,9 +23,6 @@
 (require 'clatter-pals)
 
 (declare-function notifications-notify "notifications" (&rest params))
-(declare-function android-notifications-notify "androidselect.c" (&rest params))
-(declare-function haiku-notifications-notify "haikuselect.c" (&rest params))
-(declare-function w32-notification-notify "w32notify.c" (&rest params))
 
 ;; --- Configuration ---
 
@@ -91,8 +88,7 @@ Example: (\"#spam\" \"#bots\")"
   :group 'clatter)
 
 (defcustom clatter-notify-muted-nicks nil
-  "List of patterns or pattern-network pairs that never trigger
-notifications.
+  "List of patterns or pattern-network pairs that never trigger notifications.
 Useful for bots.
 Example: (\"ChanServ\" (\"SaslServ\". \"Libera.Chat\") \"NickServ\" \"github-bot\")"
   :type '(repeat (choice (string :tag "Pattern Only")
@@ -593,8 +589,8 @@ Only notices from the server (no user or host in SENDER) qualify."
                   clatter-notify-muted-nicks))))
 
 (defun clatter-notify-muted-channel-p (channel &optional network)
-  "Returns whether CHANNEL or the (CHANNEL . NETWORK) pair
-is in the muted channels list."
+  "Return t if CHANNEL or the (CHANNEL . NETWORK) pair is muted.
+See `clatter-notify-muted-channels'."
   (cl-some (lambda (elt)
              (pcase elt
                (`(,c . ,in)

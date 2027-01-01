@@ -17,7 +17,7 @@
 
 (defconst clatter-version
   (or (package-get-version) "devel")
-  "clatter.el version.")
+  "The version of clatter.el.")
 
 ;; --- Customization ---
 

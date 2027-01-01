@@ -158,7 +158,7 @@ cache hit or asynchronous request detaches them."
       (clatter-url-preview--dispose-anchor anchor))))
 
 (defun clatter-url-preview--insert (title buffer anchor)
-  "Insert TITLE below ANCHOR's original message.
+  "Insert TITLE into BUFFER below ANCHOR's original message.
 
 ANCHOR's tail marker is advanced after insertion, retaining cached URL order.
 No text is inserted if truncation or deletion has removed the source message."
@@ -228,7 +228,7 @@ No text is inserted if truncation or deletion has removed the source message."
           (insert chunk))))))
 
 (defun clatter-url-preview--sentinel (request process _event)
-  "Render a completed owned REQUEST and always dispose its resources."
+  "Render a completed REQUEST from PROCESS and always dispose its resources."
   (when (and (not (clatter-url-preview--request-done request))
              (memq (process-status process) '(exit signal failed closed)))
     (setf (clatter-url-preview--request-process request) process)
@@ -258,7 +258,7 @@ No text is inserted if truncation or deletion has removed the source message."
       (clatter-url-preview--dispose-request request))))
 
 (defun clatter-url-preview--fetch (url buffer anchor)
-  "Fetch URL asynchronously within the concurrency and streamed byte limits.
+  "Fetch URL into BUFFER asynchronously within the concurrency and byte limits.
 Skipped URLs release ANCHOR immediately; no queue or retry is retained."
   (let ((clean-url (substring-no-properties url)))
     (if (or (gethash clean-url clatter-url-preview--pending)
