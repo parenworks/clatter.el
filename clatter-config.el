@@ -504,8 +504,9 @@ prompt so the character is entered there."
 
 The value may be a string or a function.  In a string, `%t' expands to
 the buffer target, `%n' to the current nickname, `%N' to the network
-name, and `%%' to a literal percent sign.  A function is called with
-one argument, the Clatter buffer, and must return a string.
+name, `%a' to `clatter-away-indicator' when the connection is away
+\\(empty otherwise), and `%%' to a literal percent sign.  A function is
+called with one argument, the Clatter buffer, and must return a string.
 
 `clatter-prompt-alignment' controls whether the resulting prompt is aligned
 with the nick column.

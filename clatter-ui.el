@@ -3766,9 +3766,15 @@ COMMAND is the numeric reply code, PARAMS its parameters on CONN."
          (when buf
            (clatter-insert-system buf msg))
          (dolist (buf (clatter-channel-buffers network))
-           (clatter-insert-system buf msg)))
-       (when (clatter--prompt-format-needs-away-p)
-         (clatter--refresh-prompt)))
+           (clatter-insert-system buf msg))
+         ;; The away state changed: refresh every prompt on this network
+         ;; that expands the indicator, or force the mode-line update that
+         ;; shows it when the prompt does not.
+         (dolist (buf (clatter-all-buffers network))
+           (with-current-buffer buf
+             (if (clatter--prompt-format-needs-away-p)
+                 (clatter--refresh-prompt)
+               (force-mode-line-update))))))
       ;; --- MODE numerics ---
       ("221"   ; RPL_UMODEIS
        (let* ((network (clatter-connection-network-id conn))
